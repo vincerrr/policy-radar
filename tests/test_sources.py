@@ -1,0 +1,261 @@
+# -*- coding: utf-8 -*-
+"""源适配器：日期解析与四个源的列表解析（全部用真实响应快照）。"""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from policy_radar.sources import (
+    GenericList,
+    GovZuixin,
+    MofPolicy,
+    NdrcRules,
+    PbcOmo,
+    SinaLive,
+    WscnLive,
+    date_from_text,
+    date_from_url,
+)
+
+
+class TestDateFromUrl:
+    @pytest.mark.parametrize("url,expected", [
+        ("/zcfb/202610/t20261022_1408298.html", "2026-10-22"),
+        ("/125469/2026102009480530002/index.html", "2026-10-20"),
+        ("http://jkw.mof.gov.cn/zhengcefabu/202610/t20261014_4002838.htm", "2026-10-14"),
+    ])
+    def test_various_formats(self, url, expected):
+        assert date_from_url(url) == expected
+
+    @pytest.mark.parametrize("url", [
+        "https://www.gov.cn/zhengce/content_7083930.htm",
+        "",
+        None,
+    ])
+    def test_no_date(self, url):
+        assert date_from_url(url or "") is None
+
+    def test_invalid_month_day(self):
+        # 2026-99-99 不该被当成合法日期
+        assert date_from_url("/x/20269999/index.html") is None
+
+
+class TestDateFromText:
+    @pytest.mark.parametrize("text,expected", [
+        ("2026-10-15", "2026-10-15"),
+        ("发布于 2026年10月8日", "2026-10-08"),
+        ("2026/9/30", "2026-09-30"),
+    ])
+    def test_formats(self, text, expected):
+        assert date_from_text(text) == expected
+
+    def test_missing(self):
+        assert date_from_text("没有日期") is None
+
+
+class TestGovZuixin:
+    def test_parse_real_feed(self, read):
+        items = GovZuixin().parse(read("gov_list.json"))
+        assert len(items) > 100
+        assert all(i.url.startswith("http") for i in items)
+        assert all(i.title for i in items)
+
+    def test_first_item_shape(self, read):
+        first = GovZuixin().parse(read("gov_list.json"))[0]
+        assert first.source_id == "gov_zuixin"
+        assert first.group == "国务院"
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", first.published_at)
+
+    def test_empty_list(self):
+        assert GovZuixin().parse("[]") == []
+
+    def test_skips_entries_without_url(self):
+        payload = '[{"TITLE":"有标题","URL":"https://a.gov.cn/1.htm","DOCRELPUBTIME":"2026-10-01"},' \
+                  '{"TITLE":"没链接","URL":"","DOCRELPUBTIME":"2026-10-01"}]'
+        assert len(GovZuixin().parse(payload)) == 1
+
+
+class TestMofPolicy:
+    def test_parse(self, read):
+        items = MofPolicy().parse(read("mof_list.html"))
+        assert len(items) >= 5
+        assert all(i.url.startswith("http") for i in items)
+        assert all(len(i.title) >= 10 for i in items)
+
+    def test_dates_recovered(self, read):
+        items = MofPolicy().parse(read("mof_list.html"))
+        dated = [i for i in items if i.published_at]
+        assert len(dated) >= 5
+        assert all(re.fullmatch(r"20\d{2}-\d{2}-\d{2}", i.published_at) for i in dated)
+
+
+class TestPbcOmo:
+    def test_parse(self, read):
+        items = PbcOmo().parse(read("pbc_list.html"))
+        assert len(items) >= 5
+        assert all(i.url.endswith("/index.html") for i in items)
+
+    def test_dates_and_titles(self, read):
+        items = PbcOmo().parse(read("pbc_list.html"))
+        assert all(i.published_at for i in items)
+        assert any("公开市场业务公告" in i.title for i in items)
+
+
+class TestNdrcRules:
+    def test_parse(self, read):
+        items = NdrcRules().parse(read("ndrc_list.html"))
+        assert len(items) >= 10
+        assert all("ndrc.gov.cn" in i.url for i in items)
+
+    def test_doc_no_extracted(self, read):
+        items = NdrcRules().parse(read("ndrc_list.html"))
+        with_doc = [i for i in items if i.doc_no]
+        assert with_doc, "应至少识别出一个『2026年第N号令』"
+        assert all("年第" in i.doc_no for i in with_doc)
+
+    def test_group(self, read):
+        assert all(i.group == "部委" for i in NdrcRules().parse(read("ndrc_list.html")))
+
+
+GENERIC_HTML = """
+<html><body>
+  <div class="nav">
+    <a href="/index.html">网站首页</a>
+    <a href="/about/index.html">关于我们</a>
+  </div>
+  <ul class="list">
+    <li><a href="/a/202611/t20261104_1.html">中国人民银行决定下调再贷款利率</a>
+        <span>2026-11-04</span></li>
+    <li><a href="/a/202611/t20261103_2.html">中国人民银行行长会见外方代表</a>
+        <span>2026-11-03</span></li>
+  </ul>
+</body></html>
+"""
+
+
+class TestGenericList:
+    def _src(self, **kw):
+        return GenericList("pbc_news", "央行新闻", "部委",
+                           "https://www.pbc.gov.cn/news/", **kw)
+
+    def test_requires_nearby_date(self):
+        items = self._src().parse(GENERIC_HTML)
+        # 导航链接没有日期，应被排除
+        assert len(items) == 2
+        assert all(i.published_at for i in items)
+
+    def test_absolute_urls(self):
+        for item in self._src().parse(GENERIC_HTML):
+            assert item.url.startswith("https://www.pbc.gov.cn/")
+
+    def test_policy_filter(self):
+        items = self._src(require=("通知", "决定")).parse(GENERIC_HTML)
+        assert [i.title for i in items] == ["中国人民银行决定下调再贷款利率"]
+
+    def test_no_filter_keeps_all(self):
+        assert len(self._src().parse(GENERIC_HTML)) == 2
+
+    def test_date_from_url_when_no_sibling_date(self):
+        html = ('<html><body><ul><li>'
+                '<a href="/x/20261015/t20261015_9.html">某政策文件印发通知</a>'
+                '</li></ul></body></html>')
+        items = self._src().parse(html)
+        assert items[0].published_at == "2026-10-15"
+
+
+def wscn_item(item_id: int, text: str, ts: int = 1793788488):
+    return {"id": item_id, "content_text": text, "display_time": ts,
+            "uri": f"https://wallstreetcn.com/livenews/{item_id}"}
+
+
+def wscn_payload(items: list[dict]) -> str:
+    return json.dumps({"data": {"items": items}}, ensure_ascii=False)
+
+
+class TestWscnLive:
+    def _parse(self, items):
+        return WscnLive().parse_pages([wscn_payload(items)])
+
+    def test_keeps_policy(self):
+        got = self._parse([wscn_item(1, "国家发改委印发《招标投标领域公共信用信息目录》。")])
+        assert len(got) == 1
+        assert got[0].trust == "media"
+        assert "国家发改委" in got[0].title
+
+    def test_drops_company_announcement(self):
+        got = self._parse([wscn_item(
+            1, "某科技公告，公司控股股东收到中国证监会立案告知书，涉及信息披露违规。")])
+        assert got == []
+
+    def test_drops_meeting(self):
+        got = self._parse([wscn_item(
+            1, "商务部部长王文涛会见挪威工商大臣米尔塞特，双方就经贸关系交换意见。")])
+        assert got == []
+
+    def test_drops_foreign_lead(self):
+        got = self._parse([wscn_item(
+            1, "巴西财政部长表示，不考虑调整现有财政政策框架。")])
+        assert got == []
+
+    def test_drops_market_chatter(self):
+        got = self._parse([wscn_item(
+            1, "科创50指数半日涨0.85%，半导体芯片股集体反弹，政策预期升温。")])
+        assert got == []
+
+    def test_dedupes_same_title(self):
+        text = "国家发改委印发《生态产品总值核算规范》，明确核算方法。"
+        got = self._parse([wscn_item(1, text, 1793788488),
+                           wscn_item(2, text + "（更新）", 1793788400)])
+        assert len(got) == 1
+
+    def test_dedupes_across_pages_by_id(self):
+        item = wscn_item(7, "国务院印发《关于促进就业的意见》，提出多项举措。")
+        got = WscnLive().parse_pages([wscn_payload([item]), wscn_payload([item])])
+        assert len(got) == 1
+
+    def test_published_date_from_timestamp(self):
+        got = self._parse([wscn_item(1, "国务院印发《关于促进就业的意见》。",
+                                     ts=1793788488)])
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", got[0].published_at)
+
+    def test_long_lead_not_truncated(self):
+        # 曾经砍到 42 字，A 级列表全是半句话
+        body = "国家发改委印发《招标投标领域公共信用信息目录》，" + "明确各项要求" * 12 + "。"
+        got = self._parse([wscn_item(1, body)])
+        assert len(got[0].title) > 42
+        assert got[0].title.endswith("明确各项要求")
+
+
+class TestSinaLive:
+    def test_filters_stock_noise_and_extracts_bracket_title(self):
+        payload = json.dumps({
+            "result": {"data": {"feed": {"list": [
+                {"id": 1, "create_time": "2026-11-27 15:40:00",
+                 "rich_text": "【艾罗能源：控股股东增持计划时间过半】艾罗能源公告，尚未实施增持。",
+                 "docurl": ""},
+                {"id": 2, "create_time": "2026-11-27 15:42:00",
+                 "rich_text": "【五部门印发技工教育发展意见】人力资源社会保障部、财政部等五部门联合印发意见，部署相关工作。",
+                 "docurl": "https://finance.sina.com.cn/roll/2026-11-27/doc-1.shtml"},
+            ]}}}
+        }, ensure_ascii=False)
+        items = SinaLive().parse_pages([payload])
+        assert len(items) == 1
+        assert items[0].source_id == "sina_live"
+        assert items[0].trust == "media"
+        assert items[0].title == "五部门印发技工教育发展意见"
+        assert items[0].published_at == "2026-11-27"
+        assert items[0].url == "https://finance.sina.com.cn/roll/2026-11-27/doc-1.shtml"
+
+    def test_fallback_url_when_docurl_empty(self):
+        payload = json.dumps({
+            "result": {"data": {"feed": {"list": [
+                {"id": 99, "create_time": "2026-11-27 15:00:00",
+                 "rich_text": "中国人民银行决定下调存款准备金率0.5个百分点。",
+                 "docurl": ""},
+            ]}}}
+        }, ensure_ascii=False)
+        items = SinaLive().parse_pages([payload])
+        assert len(items) == 1
+        assert items[0].url == "https://finance.sina.com.cn/7x24/?id=99"

@@ -1,0 +1,80 @@
+name: Daily Policy Radar
+
+on:
+  schedule:
+    # UTC 12:00 = 北京时间 20:00 每天定时执行
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+    inputs:
+      notify:
+        description: '推送到微信'
+        type: boolean
+        default: true
+      days:
+        description: '回看天数'
+        type: string
+        default: '7'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-policy-radar
+  cancel-in-progress: false
+
+jobs:
+  run-daily:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Shanghai
+      GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+      GLM_MODEL: ${{ secrets.GLM_MODEL }}
+      GLM_API_BASE: ${{ secrets.GLM_API_BASE }}
+      NOTIFY_PROVIDER: ${{ secrets.NOTIFY_PROVIDER }}
+      NOTIFY_KEY: ${{ secrets.NOTIFY_KEY }}
+      WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+      SITE_URL: ${{ secrets.SITE_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run daily pipeline
+        id: daily
+        shell: bash
+        run: |
+          DAYS="${{ inputs.days || '7' }}"
+          NOTIFY_FLAG=""
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.notify }}" = "true" ]; then
+            NOTIFY_FLAG="--notify"
+          fi
+          set +e
+          python -m policy_radar.daily --days "$DAYS" $NOTIFY_FLAG
+          RC=$?
+          set -e
+          echo "exit_code=$RC" >> "$GITHUB_OUTPUT"
+
+      - name: Commit updated database, archive and site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/policy.db archive/ site/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: daily radar $(date +%F)"
+            git push
+          else
+            echo "No changes to commit."
+          fi
+
+      - name: Check pipeline exit code
+        if: steps.daily.outputs.exit_code != '0'
+        run: exit "${{ steps.daily.outputs.exit_code }}"

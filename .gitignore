@@ -1,0 +1,19 @@
+# Secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Bulky raw HTTP dumps & local logs / temp tool dirs
+data/raw/
+logs/
+.probe
+.acl-recovery/
+.tmp-edge/
+.tmp-edge2/
+
+# Python / pytest caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/

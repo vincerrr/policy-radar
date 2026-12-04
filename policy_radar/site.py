@@ -1,0 +1,1714 @@
+# -*- coding: utf-8 -*-
+"""把归档渲染成一个自包含的静态网页（数据内联，file:// 可开）。
+
+用法：
+    python -m policy_radar.site            # 生成 site/index.html
+    python -m policy_radar.site --days 30
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from . import config, store
+from .interpret import BRIEF_VERSION
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+OUT = config.ROOT / "site" / "index.html"
+
+HTML = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>政策雷达 · Policy Radar</title>
+<style>
+:root{
+  --bg:#F8FAFC;
+  --surface:#FFFFFF;
+  --surface-subtle:#F1F5F9;
+  --surface-hover:#F8FAFC;
+  --ink:#0F172A;
+  --text:#0F172A;
+  --text-body:#334155;
+  --muted:#475569;
+  --muted-soft:#64748B;
+  --border:#E2E8F0;
+  --border-strong:#CBD5E1;
+  --link:#1E3A8A;
+  --link-hover:#1D4ED8;
+  --ring:#1E3A8A;
+
+  --hero-bg:#0F172A;
+  --hero-fg:#F8FAFC;
+  --hero-muted:#CBD5E1;
+  --hero-accent:#D97706;
+
+  --s-bg:#FEF2F2;
+  --s-fg:#B91C1C;
+  --s-border:#FECACA;
+  --s-rail:#DC2626;
+
+  --a-bg:#FFFBEB;
+  --a-fg:#92400E;
+  --a-border:#FDE68A;
+  --a-rail:#D97706;
+
+  --b-bg:#F1F5F9;
+  --b-fg:#475569;
+  --b-border:#E2E8F0;
+
+  --mark-bg:#FEF08A;
+  --mark-fg:#0F172A;
+
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --shadow-md:0 6px 20px rgba(15,23,42,.07);
+  --radius-sm:8px;
+  --radius-md:12px;
+  --radius-lg:16px;
+  --font-sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Segoe UI",system-ui,-apple-system,sans-serif;
+  --font-serif:"Songti SC","STSong","Noto Serif CJK SC",Georgia,serif;
+  --font-mono:ui-monospace,"Cascadia Code","SFMono-Regular",Consolas,monospace;
+}
+
+[data-theme="dark"]{
+  --bg:#020617;
+  --surface:#0F172A;
+  --surface-subtle:#1E293B;
+  --surface-hover:#162033;
+  --ink:#F8FAFC;
+  --text:#F8FAFC;
+  --text-body:#CBD5E1;
+  --muted:#94A3B8;
+  --muted-soft:#94A3B8;
+  --border:#1E293B;
+  --border-strong:#334155;
+  --link:#93C5FD;
+  --link-hover:#BFDBFE;
+  --ring:#60A5FA;
+
+  --hero-bg:#111C35;
+  --hero-fg:#F8FAFC;
+  --hero-muted:#CBD5E1;
+  --hero-accent:#F59E0B;
+
+  --s-bg:rgba(220,38,38,.16);
+  --s-fg:#FCA5A5;
+  --s-border:rgba(248,113,113,.3);
+  --s-rail:#EF4444;
+
+  --a-bg:rgba(217,119,6,.16);
+  --a-fg:#FCD34D;
+  --a-border:rgba(251,191,36,.3);
+  --a-rail:#F59E0B;
+
+  --b-bg:#1E293B;
+  --b-fg:#CBD5E1;
+  --b-border:#334155;
+
+  --mark-bg:rgba(250,204,21,.28);
+  --mark-fg:#FEF9C3;
+
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35);
+  --shadow-md:0 8px 24px rgba(0,0,0,.45);
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:15.5px/1.75 var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+.sr-only{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+}
+:focus-visible{
+  outline:2px solid var(--ring);
+  outline-offset:2px;
+}
+
+/* Layout shell */
+.shell{
+  max-width:1100px;
+  margin:0 auto;
+  padding:24px 20px 80px;
+  display:grid;
+  grid-template-columns:188px minmax(0,780px);
+  gap:28px;
+  align-items:start;
+}
+.toc{
+  position:sticky;
+  top:24px;
+  padding-top:6px;
+}
+.toc-title{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--muted-soft);
+  margin:0 0 10px 10px;
+}
+.toc-list{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  max-height:calc(100vh - 110px);
+  overflow-y:auto;
+}
+.toc-link{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:7px 10px;
+  border-radius:var(--radius-sm);
+  color:var(--muted);
+  text-decoration:none;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+  border-left:2px solid transparent;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.toc-link:hover{
+  background:var(--surface-subtle);
+  color:var(--text);
+}
+.toc-link.active{
+  background:var(--surface);
+  color:var(--text);
+  font-weight:600;
+  border-left-color:var(--link);
+  box-shadow:var(--shadow-sm);
+}
+.toc-count{
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  color:var(--muted-soft);
+}
+.toc-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--s-rail);
+  display:inline-block;
+  margin-right:4px;
+  vertical-align:1px;
+}
+
+.main-col{min-width:0}
+
+/* Masthead */
+.masthead{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:18px;
+  border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  width:40px;height:40px;
+  border-radius:10px;
+  background:var(--hero-bg);
+  color:var(--hero-fg);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  border:1px solid var(--border);
+}
+.brand h1{
+  font-size:22px;
+  font-weight:750;
+  margin:0;
+  line-height:1.25;
+  letter-spacing:-.015em;
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.brand-en{
+  font-family:var(--font-mono);
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:.1em;
+  color:var(--muted-soft);
+  text-transform:uppercase;
+}
+.sub{
+  color:var(--muted);
+  font-size:13px;
+  margin-top:4px;
+  font-variant-numeric:tabular-nums;
+}
+.theme-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  height:38px;
+  padding:0 12px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:13px;
+  font-weight:500;
+  cursor:pointer;
+  flex-shrink:0;
+  transition:background .15s,border-color .15s;
+}
+.theme-btn:hover{
+  background:var(--surface-subtle);
+  border-color:var(--border-strong);
+}
+
+/* View switcher */
+.view-tabs{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:16px;
+}
+.view-tab{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  height:38px;
+  padding:0 15px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--muted);
+  font-size:13.5px;
+  font-weight:650;
+  cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s,box-shadow .15s;
+}
+.view-tab:hover{
+  color:var(--text);
+  border-color:var(--border-strong);
+  background:var(--surface-subtle);
+}
+.view-tab.on{
+  background:var(--hero-bg);
+  color:var(--hero-fg);
+  border-color:var(--hero-bg);
+  box-shadow:var(--shadow-sm);
+}
+.view-tab .n{
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  padding:1px 6px;
+  border-radius:999px;
+  background:rgba(148,163,184,.18);
+  color:inherit;
+}
+
+/* KPI summary strip */
+.stats{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px;
+  margin:16px 0 18px;
+}
+.stat-card{
+  text-align:left;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  padding:12px 14px;
+  cursor:pointer;
+  color:var(--text);
+  box-shadow:var(--shadow-sm);
+  transition:border-color .15s,background .15s,box-shadow .15s;
+}
+.stat-card:hover{
+  border-color:var(--border-strong);
+  background:var(--surface-hover);
+}
+.stat-card.on{
+  border-color:var(--link);
+  box-shadow:0 0 0 1px var(--link);
+}
+.stat-k{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--muted);
+}
+.stat-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.dot-all{background:var(--link)}
+.dot-s{background:var(--s-rail)}
+.dot-a{background:var(--a-rail)}
+.dot-b{background:var(--muted-soft)}
+.stat-v{
+  font-family:var(--font-mono);
+  font-size:22px;
+  font-weight:700;
+  line-height:1.25;
+  margin-top:4px;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Executive headline */
+.headline{
+  background:var(--hero-bg);
+  color:var(--hero-fg);
+  border-radius:var(--radius-lg);
+  padding:18px 20px;
+  margin:0 0 18px;
+  border:1px solid rgba(148,163,184,.18);
+  border-left:4px solid var(--hero-accent);
+  box-shadow:var(--shadow-md);
+}
+.headline-kicker{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.08em;
+  color:var(--hero-accent);
+  text-transform:uppercase;
+  margin-bottom:8px;
+}
+.headline-text{
+  font-family:var(--font-serif);
+  font-size:18px;
+  font-weight:700;
+  line-height:1.55;
+  margin:0;
+}
+.headline-why{
+  margin:10px 0 0;
+  font-size:13.5px;
+  line-height:1.65;
+  color:var(--hero-muted);
+}
+
+/* Sticky controls */
+.controls{
+  position:sticky;
+  top:0;
+  z-index:20;
+  background:var(--bg);
+  padding:12px 0;
+  margin:0 0 8px;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  border-bottom:1px solid transparent;
+  transition:border-color .15s,box-shadow .15s;
+}
+.controls.stuck{
+  border-bottom-color:var(--border);
+  box-shadow:0 6px 14px -10px rgba(15,23,42,.25);
+}
+.chips{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.chip{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  height:36px;
+  padding:0 12px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:13.5px;
+  font-weight:550;
+  cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.chip:hover{
+  border-color:var(--border-strong);
+  background:var(--surface-subtle);
+}
+.chip.on{
+  background:var(--ink);
+  color:var(--bg);
+  border-color:var(--ink);
+}
+.chip .n{
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  opacity:.75;
+  font-variant-numeric:tabular-nums;
+}
+
+.filter-right{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:1;
+  min-width:220px;
+}
+.src-select{
+  height:36px;
+  padding:0 28px 0 11px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:13px;
+  cursor:pointer;
+  max-width:155px;
+  transition:border-color .15s;
+}
+.src-select:hover{border-color:var(--border-strong)}
+
+.search-wrap{
+  position:relative;
+  flex:1;
+  min-width:140px;
+}
+.search-icon{
+  position:absolute;
+  left:11px;
+  top:50%;
+  transform:translateY(-50%);
+  color:var(--muted-soft);
+  pointer-events:none;
+}
+.search-input{
+  width:100%;
+  height:36px;
+  padding:0 34px 0 34px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:13.5px;
+  transition:border-color .15s;
+}
+.search-input::placeholder{color:var(--muted-soft)}
+.search-input:hover{border-color:var(--border-strong)}
+.search-clear{
+  position:absolute;
+  right:6px;
+  top:50%;
+  transform:translateY(-50%);
+  width:24px;height:24px;
+  border:0;
+  border-radius:6px;
+  background:transparent;
+  color:var(--muted);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+}
+.search-clear.show{display:inline-flex}
+.search-clear:hover{background:var(--surface-subtle);color:var(--text)}
+
+.result-bar{
+  font-size:12.5px;
+  color:var(--muted);
+  margin:4px 0 14px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-height:20px;
+}
+.reset-link{
+  border:0;background:transparent;padding:2px 6px;border-radius:6px;
+  color:var(--link);font-size:12.5px;font-weight:600;cursor:pointer;
+}
+.reset-link:hover{background:var(--surface-subtle);text-decoration:underline}
+
+/* Day sections */
+.day{margin:28px 0 0}
+.day:first-child{margin-top:8px}
+.day-h{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:0 0 12px;
+}
+.day-label{
+  font-size:13.5px;
+  font-weight:700;
+  color:var(--text);
+  letter-spacing:.01em;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.day-wd{
+  color:var(--muted);
+  font-weight:500;
+  margin-left:4px;
+}
+.day-rule{
+  flex:1;
+  height:1px;
+  background:var(--border);
+}
+.day-meta{
+  font-family:var(--font-mono);
+  font-size:12px;
+  color:var(--muted-soft);
+  white-space:nowrap;
+}
+
+/* Cards */
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  padding:16px 18px;
+  margin:10px 0;
+  box-shadow:var(--shadow-sm);
+  transition:border-color .18s,box-shadow .18s;
+}
+.card:hover{border-color:var(--border-strong)}
+.card.grade-S{
+  border-left:4px solid var(--s-rail);
+  padding:18px 20px;
+  box-shadow:var(--shadow-md);
+}
+.card.grade-A{
+  border-left:3px solid var(--a-rail);
+}
+.card.grade-B{
+  background:var(--surface-subtle);
+  border-color:var(--border);
+  padding:13px 16px;
+  box-shadow:none;
+}
+.card.stock-cat-earnings{
+  border-left:4px solid var(--s-rail);
+  background:linear-gradient(90deg, var(--s-bg) 0%, var(--surface) 28%);
+  box-shadow:var(--shadow-md);
+}
+.card.stock-cat-major{
+  border-left:4px solid var(--a-rail);
+  background:linear-gradient(90deg, var(--a-bg) 0%, var(--surface) 28%);
+  box-shadow:var(--shadow-sm);
+}
+.card.stock-cat-regular{
+  background:var(--surface-subtle);
+  box-shadow:none;
+  padding:13px 16px;
+}
+.card.stock-cat-news{
+  border-left:3px solid var(--link);
+}
+.stock-card-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:8px;
+}
+.stock-pills{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.stock-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:12px;
+  font-weight:700;
+  color:var(--text);
+  background:var(--surface-subtle);
+  border:1px solid var(--border-strong);
+  border-radius:6px;
+  padding:3px 8px;
+  cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.stock-pill:hover{
+  border-color:var(--link);
+  background:var(--surface);
+}
+.stock-pill code{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted);
+}
+.cat-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:11.5px;
+  font-weight:700;
+  padding:3px 8px;
+  border-radius:6px;
+  border:1px solid transparent;
+}
+.cat-earnings{background:var(--s-bg);color:var(--s-fg);border-color:var(--s-border)}
+.cat-major{background:var(--a-bg);color:var(--a-fg);border-color:var(--a-border)}
+.cat-regular{background:var(--b-bg);color:var(--b-fg);border-color:var(--b-border)}
+.cat-news{background:rgba(30,58,138,.10);color:var(--link);border-color:rgba(30,58,138,.25)}
+[data-theme="dark"] .cat-news{background:rgba(147,197,253,.14);border-color:rgba(147,197,253,.28)}
+.pdf-tag{
+  font-family:var(--font-mono);
+  font-size:11px;
+  font-weight:700;
+  padding:2px 6px;
+  border-radius:5px;
+  color:var(--s-fg);
+  background:var(--s-bg);
+  border:1px solid var(--s-border);
+}
+.title-link{
+  color:inherit;
+  text-decoration:none;
+}
+.title-link:hover{
+  color:var(--link);
+  text-decoration:underline;
+}
+.toc-btn{
+  width:100%;
+  text-align:left;
+  background:transparent;
+  border:0;
+  border-left:2px solid transparent;
+  cursor:pointer;
+  font:inherit;
+}
+.toc-stock-meta{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+}
+.toc-stock-code{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted-soft);
+}
+.empty-cmd{
+  display:inline-block;
+  margin-top:12px;
+  padding:8px 14px;
+  border-radius:var(--radius-sm);
+  background:var(--surface-subtle);
+  border:1px solid var(--border);
+  font-family:var(--font-mono);
+  font-size:12.5px;
+  color:var(--text);
+}
+.card h3{
+  font-size:16px;
+  margin:0;
+  line-height:1.5;
+  font-weight:650;
+  color:var(--text);
+}
+.card.grade-S h3{
+  font-size:17px;
+  font-weight:700;
+}
+.card.grade-B h3{
+  font-size:14.5px;
+  font-weight:600;
+  color:var(--text-body);
+}
+
+.badge{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-family:var(--font-mono);
+  font-size:11px;
+  font-weight:700;
+  line-height:1;
+  padding:4px 7px;
+  border-radius:6px;
+  margin-right:8px;
+  vertical-align:1px;
+  border:1px solid transparent;
+}
+.b-S{background:var(--s-bg);color:var(--s-fg);border-color:var(--s-border)}
+.b-A{background:var(--a-bg);color:var(--a-fg);border-color:var(--a-border)}
+.b-B{background:var(--b-bg);color:var(--b-fg);border-color:var(--b-border)}
+
+details.card summary{
+  cursor:pointer;
+  list-style:none;
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+}
+details.card summary::-webkit-details-marker{display:none}
+.caret{
+  color:var(--muted);
+  flex-shrink:0;
+  margin-top:3px;
+  transition:transform .18s ease;
+}
+details.card[open] > summary .caret{transform:rotate(90deg)}
+
+.section-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin:14px 0 8px;
+  padding-top:12px;
+  border-top:1px dashed var(--border);
+}
+.kind{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.04em;
+  color:var(--muted);
+  background:var(--surface-subtle);
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:2px 8px;
+}
+.kind-ai{
+  color:var(--s-fg);
+  background:var(--s-bg);
+  border-color:var(--s-border);
+}
+.copy-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  height:28px;
+  padding:0 10px;
+  border-radius:6px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--muted);
+  font-size:12px;
+  font-weight:500;
+  cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.copy-btn:hover{
+  background:var(--surface-subtle);
+  color:var(--text);
+  border-color:var(--border-strong);
+}
+
+.body{
+  margin-top:10px;
+  font-size:15px;
+  line-height:1.8;
+  color:var(--text-body);
+}
+.card.grade-B .body{
+  font-size:14px;
+  line-height:1.7;
+  color:var(--muted);
+}
+.section-bar + .body{margin-top:6px}
+.body p{margin:0 0 11px}
+.body p:last-child{margin-bottom:0}
+
+details.raw,details.more{margin-top:10px}
+details.raw summary,details.more summary{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  cursor:pointer;
+  color:var(--link);
+  font-size:13px;
+  font-weight:600;
+  list-style:none;
+  padding:4px 0;
+}
+details.raw summary::-webkit-details-marker,
+details.more summary::-webkit-details-marker{display:none}
+details.raw summary:hover,details.more summary:hover{color:var(--link-hover);text-decoration:underline}
+details.raw > .body{
+  margin-top:8px;
+  padding:12px 14px;
+  background:var(--surface-subtle);
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  font-size:14px;
+}
+
+.meta{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  color:var(--muted-soft);
+  font-size:12.5px;
+  margin-top:12px;
+  padding-top:10px;
+  border-top:1px solid var(--border);
+  font-variant-numeric:tabular-nums;
+}
+.card.grade-B .meta{margin-top:10px;padding-top:8px}
+.meta-src{
+  font-weight:600;
+  color:var(--muted);
+}
+.meta-doc{
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  padding:1px 6px;
+  border-radius:5px;
+  background:var(--surface-subtle);
+  border:1px solid var(--border);
+}
+.meta a.src{
+  margin-left:auto;
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  color:var(--link);
+  font-weight:600;
+  text-decoration:none;
+  white-space:nowrap;
+}
+.meta a.src:hover{color:var(--link-hover);text-decoration:underline}
+
+mark{
+  background:var(--mark-bg);
+  color:var(--mark-fg);
+  padding:0 2px;
+  border-radius:3px;
+}
+
+.empty{
+  background:var(--surface);
+  border:1px dashed var(--border-strong);
+  border-radius:var(--radius-md);
+  color:var(--muted);
+  text-align:center;
+  padding:48px 20px;
+  font-size:14.5px;
+}
+.foot{
+  color:var(--muted-soft);
+  font-size:12.5px;
+  margin-top:42px;
+  padding-top:18px;
+  border-top:1px solid var(--border);
+  text-align:center;
+}
+
+.top-btn{
+  position:fixed;
+  right:20px;
+  bottom:20px;
+  width:42px;
+  height:42px;
+  border-radius:50%;
+  border:1px solid var(--border-strong);
+  background:var(--surface);
+  color:var(--text);
+  box-shadow:var(--shadow-md);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  opacity:0;
+  pointer-events:none;
+  transform:translateY(8px);
+  transition:opacity .18s,transform .18s,background .15s;
+  z-index:30;
+}
+.top-btn.show{opacity:1;pointer-events:auto;transform:translateY(0)}
+.top-btn:hover{background:var(--surface-subtle)}
+
+@media(max-width:1060px){
+  .shell{
+    grid-template-columns:minmax(0,1fr);
+    max-width:800px;
+  }
+  .toc{display:none}
+}
+@media(max-width:600px){
+  .shell{padding:16px 14px 72px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .masthead{flex-direction:column;align-items:stretch}
+  .theme-btn{align-self:flex-start}
+  .filter-right{min-width:100%}
+  .src-select{max-width:130px}
+  .card,.card.grade-S{padding:14px 15px}
+  .headline{padding:15px 16px}
+  .headline-text{font-size:16.5px}
+  .meta a.src{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="toc" aria-label="导航目录">
+    <div class="toc-title" id="tocTitle">日期目录</div>
+    <ul class="toc-list" id="toc"></ul>
+  </aside>
+
+  <div class="main-col">
+    <header class="masthead">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a10 10 0 1 0 10 10"/>
+            <path d="M12 6a6 6 0 1 0 6 6"/>
+            <path d="M12 12l7-7"/>
+            <circle cx="12" cy="12" r="2"/>
+          </svg>
+        </div>
+        <div>
+          <h1>政策雷达 <span class="brand-en">POLICY RADAR</span></h1>
+          <div class="sub" id="sub"></div>
+        </div>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="切换浅色或深色主题"></button>
+    </header>
+
+    <nav class="view-tabs" id="viewTabs" aria-label="视图切换"></nav>
+
+    <section class="stats" id="stats" aria-label="分级统计"></section>
+    <div id="headlineBox"></div>
+
+    <div class="controls" id="controls" role="region" aria-label="筛选与搜索">
+      <div class="chips" id="chips" role="group" aria-label="按等级筛选"></div>
+      <div class="filter-right">
+        <label for="srcSel" class="sr-only">按信源筛选</label>
+        <select id="srcSel" class="src-select" aria-label="按信源筛选">
+          <option value="ALL">全部信源</option>
+        </select>
+        <div class="search-wrap">
+          <label for="q" class="sr-only">搜索标题、正文或信源</label>
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input type="search" id="q" class="search-input" placeholder="搜索标题、正文…（按 / 聚焦）" autocomplete="off">
+          <button type="button" id="qClear" class="search-clear" aria-label="清空搜索">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-bar" id="resultBar" aria-live="polite"></div>
+    <main id="app"></main>
+    <footer class="foot" id="foot"></footer>
+  </div>
+</div>
+
+<button type="button" class="top-btn" id="topBtn" aria-label="返回顶部">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m18 15-6-6-6 6"/>
+  </svg>
+</button>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+(function(){
+  var D = JSON.parse(document.getElementById('data').textContent);
+  var stockData = D.stocks || {watchlist:[], items:[]};
+  var state = {
+    view: (location.hash === '#stocks' ? 'stocks' : 'policy'),
+    g:'ALL', src:'ALL', q:'',
+    stockCode:'ALL', stockCat:'ALL', stockQ:''
+  };
+  var briefMap = {};
+
+  var ICON_CHEVRON = '<svg class="caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  var ICON_EXT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+  var ICON_COPY = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+  var ICON_DOC = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>';
+  var ICON_SPARK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>';
+  var ICON_ALERT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
+  var ICON_CHART = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>';
+  var ICON_SUN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+  var ICON_MOON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+
+  function getSavedTheme(){
+    try{ return localStorage.getItem('policy_radar_theme'); }catch(e){ return null; }
+  }
+  function setTheme(theme){
+    document.documentElement.setAttribute('data-theme', theme);
+    try{ localStorage.setItem('policy_radar_theme', theme); }catch(e){}
+    var btn = document.getElementById('themeBtn');
+    btn.innerHTML = (theme === 'dark' ? ICON_SUN + '<span>浅色</span>' : ICON_MOON + '<span>深色</span>');
+    btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+  }
+  var initTheme = getSavedTheme() ||
+    (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  setTheme(initTheme);
+
+  function esc(s){
+    return String(s==null?'':s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function highlight(text, q){
+    var s = String(text==null?'':text);
+    if(!q) return esc(s);
+    var low = s.toLowerCase(), ql = q.toLowerCase(), out = '', idx = 0, pos;
+    while((pos = low.indexOf(ql, idx)) !== -1){
+      out += esc(s.slice(idx, pos)) + '<mark>' + esc(s.slice(pos, pos + q.length)) + '</mark>';
+      idx = pos + q.length;
+    }
+    return out + esc(s.slice(idx));
+  }
+  function paras(t, q){
+    return String(t||'').split(/\n{2,}/).map(function(p){
+      return p.trim();
+    }).filter(Boolean).map(function(p){
+      return '<p>'+highlight(p, q).replace(/\n/g,' ')+'</p>';
+    }).join('');
+  }
+  function bodyBlock(it, q){
+    var b = String(it.body||'').trim();
+    var t = String(it.title||'').trim();
+    if(t && b.indexOf('【'+t+'】') === 0){
+      b = b.slice(t.length + 2).replace(/^[，。；、：\s]+/, '');
+    } else if(t && b.indexOf(t) === 0){
+      b = b.slice(t.length).replace(/^[，。；、：\s]+/, '');
+    }
+    if(!b) return '';
+    if(b.length <= 320) return '<div class="body">'+paras(b, q)+'</div>';
+    return '<div class="body">'+paras(b.slice(0,320), q)+'</div>'+
+           '<details class="more"><summary>展开全文（共 '+b.length+' 字）</summary>'+
+           '<div class="body">'+paras(b.slice(320), q)+'</div></details>';
+  }
+  function wd(d){
+    var x = new Date(d+'T00:00:00');
+    return ['周日','周一','周二','周三','周四','周五','周六'][x.getDay()] || '';
+  }
+  function mmdd(d){
+    if(!d || d.length < 10) return '日期未知';
+    return d.slice(5,7)+'月'+d.slice(8,10)+'日';
+  }
+
+  var counts = {ALL:0, S:0, A:0, B:0};
+  var srcSet = {};
+  D.days.forEach(function(day){
+    day.items.forEach(function(it){
+      counts.ALL += 1;
+      counts[it.grade] = (counts[it.grade] || 0) + 1;
+      if(it.source) srcSet[it.source] = (srcSet[it.source] || 0) + 1;
+      if(it.brief) briefMap[String(it.id)] = it.title + '\n\n' + it.brief;
+    });
+  });
+
+  var srcSel = document.getElementById('srcSel');
+  var qInput = document.getElementById('q');
+
+  function rebuildSelectOptions(){
+    srcSel.innerHTML = '';
+    if(state.view === 'policy'){
+      var allOpt = document.createElement('option');
+      allOpt.value = 'ALL';
+      allOpt.textContent = '全部信源';
+      srcSel.appendChild(allOpt);
+      Object.keys(srcSet).sort(function(a,b){ return srcSet[b]-srcSet[a]; }).forEach(function(name){
+        var opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name + ' (' + srcSet[name] + ')';
+        srcSel.appendChild(opt);
+      });
+      srcSel.value = state.src;
+      srcSel.setAttribute('aria-label', '按信源筛选');
+    } else {
+      var allSt = document.createElement('option');
+      allSt.value = 'ALL';
+      allSt.textContent = '全部自选 (' + (stockData.watchlist||[]).length + ')';
+      srcSel.appendChild(allSt);
+      (stockData.watchlist||[]).forEach(function(st){
+        var opt = document.createElement('option');
+        opt.value = st.code;
+        opt.textContent = st.name + ' (' + st.code + ')';
+        srcSel.appendChild(opt);
+      });
+      srcSel.value = state.stockCode;
+      srcSel.setAttribute('aria-label', '按自选股筛选');
+    }
+  }
+
+  function renderViewTabs(){
+    var wlCount = (stockData.watchlist||[]).length;
+    var tabs = [
+      {v:'policy', label:'宏观政策', count:D.total},
+      {v:'stocks', label:'个股追踪', count:wlCount}
+    ];
+    document.getElementById('viewTabs').innerHTML = tabs.map(function(t){
+      var on = state.view === t.v ? ' on' : '';
+      return '<button type="button" class="view-tab'+on+'" data-view="'+t.v+'" aria-pressed="'+(state.view===t.v)+'">'+
+             '<span>'+t.label+'</span><span class="n">'+t.count+'</span></button>';
+    }).join('');
+  }
+
+  function renderStatsAndChips(){
+    var defs = [
+      {g:'ALL', label:'全部条目', short:'全部', dot:'dot-all'},
+      {g:'S',   label:'S 级 · 重点解读', short:'S 级', dot:'dot-s'},
+      {g:'A',   label:'A 级 · 政策动态', short:'A 级', dot:'dot-a'},
+      {g:'B',   label:'B 级 · 常规参考', short:'B 级', dot:'dot-b'}
+    ];
+    document.getElementById('stats').innerHTML = defs.map(function(x){
+      var on = state.g === x.g ? ' on' : '';
+      return '<button type="button" class="stat-card'+on+'" data-g="'+x.g+'" aria-pressed="'+(state.g===x.g)+'">'+
+             '<div class="stat-k"><span class="stat-dot '+x.dot+'" aria-hidden="true"></span>'+x.label+'</div>'+
+             '<div class="stat-v">'+(counts[x.g]||0)+'</div></button>';
+    }).join('');
+
+    document.getElementById('chips').innerHTML = defs.map(function(x){
+      var on = state.g === x.g ? ' on' : '';
+      return '<button type="button" class="chip'+on+'" data-g="'+x.g+'" aria-pressed="'+(state.g===x.g)+'">'+
+             x.short+'<span class="n">'+(counts[x.g]||0)+'</span></button>';
+    }).join('');
+  }
+
+  function renderHeadline(){
+    var box = document.getElementById('headlineBox');
+    if(state.view === 'policy' && D.headline && D.headline.headline && state.g === 'ALL' && state.src === 'ALL' && !state.q.trim()){
+      box.innerHTML =
+        '<section class="headline" aria-label="核心判断">'+
+        '<div class="headline-kicker">'+ICON_SPARK+'<span>核心判断</span></div>'+
+        '<p class="headline-text">'+esc(D.headline.headline)+'</p>'+
+        (D.headline.why ? '<p class="headline-why">'+esc(D.headline.why)+'</p>' : '')+
+        '</section>';
+    } else {
+      box.innerHTML = '';
+    }
+  }
+
+  function renderStocks(){
+    var wl = stockData.watchlist || [];
+    var itemsAll = stockData.items || [];
+    var byCode = {};
+    wl.forEach(function(w){ byCode[w.code] = w; });
+
+    var scoped = itemsAll.filter(function(it){
+      return state.stockCode === 'ALL' || it.code === state.stockCode;
+    });
+    var catCounts = {ALL:scoped.length, IMPORTANT:0, ANN:0, '业绩财报':0, '重大事项':0, '常规公告':0, '个股新闻':0};
+    scoped.forEach(function(it){
+      if(it.is_important) catCounts.IMPORTANT += 1;
+      if(it.item_type === 'announcement') catCounts.ANN += 1;
+      catCounts[it.category] = (catCounts[it.category] || 0) + 1;
+    });
+
+    var statDefs = [
+      {cat:'ALL',       label:'自选动态',           v:catCounts.ALL,       dot:'dot-all'},
+      {cat:'IMPORTANT', label:'业绩与重大事项',     v:catCounts.IMPORTANT, dot:'dot-s'},
+      {cat:'ANN',       label:'法定公告（巨潮）',   v:catCounts.ANN,       dot:'dot-a'},
+      {cat:'个股新闻',  label:'个股媒体新闻',       v:catCounts['个股新闻'], dot:'dot-b'}
+    ];
+    document.getElementById('stats').innerHTML = statDefs.map(function(x){
+      var on = state.stockCat === x.cat ? ' on' : '';
+      return '<button type="button" class="stat-card'+on+'" data-cat="'+x.cat+'" aria-pressed="'+(state.stockCat===x.cat)+'">'+
+             '<div class="stat-k"><span class="stat-dot '+x.dot+'" aria-hidden="true"></span>'+x.label+'</div>'+
+             '<div class="stat-v">'+(x.v||0)+'</div></button>';
+    }).join('');
+
+    var chipDefs = [
+      {cat:'ALL',       label:'全部',     n:catCounts.ALL},
+      {cat:'IMPORTANT', label:'重点标注', n:catCounts.IMPORTANT},
+      {cat:'业绩财报',  label:'业绩财报', n:catCounts['业绩财报']},
+      {cat:'重大事项',  label:'重大事项', n:catCounts['重大事项']},
+      {cat:'常规公告',  label:'常规公告', n:catCounts['常规公告']},
+      {cat:'个股新闻',  label:'个股新闻', n:catCounts['个股新闻']}
+    ];
+    document.getElementById('chips').innerHTML = chipDefs.map(function(x){
+      var on = state.stockCat === x.cat ? ' on' : '';
+      return '<button type="button" class="chip'+on+'" data-cat="'+x.cat+'" aria-pressed="'+(state.stockCat===x.cat)+'">'+
+             x.label+'<span class="n">'+(x.n||0)+'</span></button>';
+    }).join('');
+
+    document.getElementById('headlineBox').innerHTML = '';
+    document.getElementById('tocTitle').textContent = '自选股列表';
+
+    var countByCode = {};
+    itemsAll.forEach(function(it){ countByCode[it.code] = (countByCode[it.code] || 0) + 1; });
+    var tocHtml = '<li><button type="button" class="toc-link toc-btn'+(state.stockCode==='ALL'?' active':'')+'" data-code="ALL">'+
+                  '<span>全部自选</span><span class="toc-count">'+itemsAll.length+'</span></button></li>';
+    wl.forEach(function(st){
+      var active = state.stockCode === st.code ? ' active' : '';
+      tocHtml += '<li><button type="button" class="toc-link toc-btn'+active+'" data-code="'+esc(st.code)+'">'+
+                 '<span class="toc-stock-meta"><span>'+esc(st.name)+'</span><span class="toc-stock-code">'+esc(st.code+'.'+st.exchange)+'</span></span>'+
+                 '<span class="toc-count">'+(countByCode[st.code]||0)+'</span></button></li>';
+    });
+    document.getElementById('toc').innerHTML = tocHtml;
+
+    var qRaw = state.stockQ.trim();
+    var q = qRaw.toLowerCase();
+    var filteredItems = scoped.filter(function(it){
+      if(state.stockCat === 'IMPORTANT' && !it.is_important) return false;
+      else if(state.stockCat === 'ANN' && it.item_type !== 'announcement') return false;
+      else if(state.stockCat !== 'ALL' && state.stockCat !== 'IMPORTANT' && state.stockCat !== 'ANN' && it.category !== state.stockCat) return false;
+      if(!q) return true;
+      var hay = (it.code+' '+(it.stock_name||'')+' '+it.title+' '+(it.summary||'')+' '+it.source_name+' '+it.category).toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+
+    var app = document.getElementById('app');
+    if(!wl.length){
+      app.innerHTML =
+        '<div class="empty"><div>当前还没有添加自选股。请在终端运行下方命令添加关注的 A 股代码：</div>'+
+        '<code class="empty-cmd">python -m policy_radar.stocks add 600519 300750</code></div>';
+    } else if(!filteredItems.length){
+      app.innerHTML = '<div class="empty">当前筛选条件下没有匹配的个股公告或新闻。</div>';
+    } else {
+      var groups = {}, orderDates = [];
+      filteredItems.forEach(function(it){
+        var d = (it.published_at || '').slice(0, 10) || '未知';
+        if(!groups[d]){ groups[d] = []; orderDates.push(d); }
+        groups[d].push(it);
+      });
+      var html = '';
+      orderDates.forEach(function(d){
+        var list = groups[d].slice().sort(function(a, b){
+          if((b.published_at||'') !== (a.published_at||'')) return (b.published_at||'').localeCompare(a.published_at||'');
+          return (b.is_important||0) - (a.is_important||0);
+        });
+        html += '<section class="day">';
+        html += '<div class="day-h"><span class="day-label">'+esc(mmdd(d))+
+                '<span class="day-wd">'+esc(wd(d))+'</span></span>'+
+                '<span class="day-rule" aria-hidden="true"></span>'+
+                '<span class="day-meta">'+list.length+' 条</span></div>';
+        list.forEach(function(it){
+          var catCls = it.category === '业绩财报' ? 'stock-cat-earnings' :
+                       it.category === '重大事项' ? 'stock-cat-major' :
+                       it.category === '个股新闻' ? 'stock-cat-news' : 'stock-cat-regular';
+          var pillCls = it.category === '业绩财报' ? 'cat-earnings' :
+                        it.category === '重大事项' ? 'cat-major' :
+                        it.category === '个股新闻' ? 'cat-news' : 'cat-regular';
+          var catIcon = it.category === '业绩财报' ? ICON_CHART :
+                        it.category === '重大事项' ? ICON_ALERT : '';
+          var stName = it.stock_name || (byCode[it.code] && byCode[it.code].name) || it.code;
+          var url = esc(it.url);
+          var pdfTag = it.item_type === 'announcement' ? '<span class="pdf-tag">PDF</span>' : '';
+          var linkText = it.item_type === 'announcement' ? '查看公告 PDF' : '查看原文';
+          var summaryHtml = it.summary ? '<div class="body"><p>'+highlight(it.summary, qRaw)+'</p></div>' : '';
+
+          html += '<article class="card '+catCls+'">'+
+                  '<div class="stock-card-top">'+
+                  '<div class="stock-pills">'+
+                  '<button type="button" class="stock-pill" data-code="'+esc(it.code)+'">'+highlight(stName, qRaw)+' <code>'+esc(it.code)+'</code></button>'+
+                  '<span class="cat-pill '+pillCls+'">'+catIcon+esc(it.category)+'</span>'+
+                  pdfTag+
+                  '</div>'+
+                  '</div>'+
+                  '<h3><a class="title-link" href="'+url+'" target="_blank" rel="noopener">'+highlight(it.title, qRaw)+'</a></h3>'+
+                  summaryHtml+
+                  '<div class="meta">'+
+                  '<span>'+esc(it.published_at||'')+'</span>'+
+                  '<span class="meta-src">'+esc(it.source_name||'')+'</span>'+
+                  '<a class="src" href="'+url+'" target="_blank" rel="noopener">'+linkText+' '+ICON_EXT+'</a>'+
+                  '</div></article>';
+        });
+        html += '</section>';
+      });
+      app.innerHTML = html;
+    }
+
+    var filtered = (state.stockCode !== 'ALL' || state.stockCat !== 'ALL' || !!qRaw);
+    document.getElementById('resultBar').innerHTML = filtered
+      ? '<span>匹配到 <strong>'+filteredItems.length+'</strong> 条动态</span>'+
+        '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
+      : '<span>已关注 '+wl.length+' 只股票 · 重点标注「业绩财报」与「重大事项」</span>';
+
+    document.getElementById('sub').textContent =
+      '更新于 ' + D.generated + ' · 自选 ' + wl.length + ' 只 · 动态 ' + itemsAll.length + ' 条';
+    document.getElementById('foot').textContent =
+      '法定公告源自巨潮资讯 PDF · 个股新闻源自东方财富 · 纯规则重点标注 · 本地离线单文件';
+    qInput.value = state.stockQ;
+    qInput.placeholder = '搜索股票名称、代码、公告标题…（按 / 聚焦）';
+    document.getElementById('qClear').classList.toggle('show', !!state.stockQ);
+  }
+
+  function render(){
+    renderViewTabs();
+    rebuildSelectOptions();
+    if(state.view === 'stocks'){
+      renderStocks();
+      return;
+    }
+    document.getElementById('tocTitle').textContent = '日期目录';
+    qInput.value = state.q;
+    qInput.placeholder = '搜索标题、正文…（按 / 聚焦）';
+    renderStatsAndChips();
+    renderHeadline();
+
+    var app = document.getElementById('app');
+    var toc = document.getElementById('toc');
+    var qRaw = state.q.trim();
+    var q = qRaw.toLowerCase();
+    var html = '', tocHtml = '', total = 0, dayVisible = 0;
+
+    D.days.forEach(function(day){
+      var items = day.items.filter(function(it){
+        if(state.g !== 'ALL' && it.grade !== state.g) return false;
+        if(state.src !== 'ALL' && it.source !== state.src) return false;
+        if(!q) return true;
+        var hay = (it.title+' '+it.source+' '+(it.doc_no||'')+' '+(it.brief||'')+' '+(it.body||'')).toLowerCase();
+        return hay.indexOf(q) >= 0;
+      });
+      if(!items.length) return;
+      total += items.length;
+      dayVisible += 1;
+
+      var secId = 'day-' + day.date.replace(/[^0-9a-zA-Z]/g, '');
+      var hasS = items.some(function(it){ return it.grade === 'S'; });
+      tocHtml += '<li><a class="toc-link" href="#'+secId+'" data-sec="'+secId+'">'+
+                 '<span>'+(hasS ? '<span class="toc-dot" aria-hidden="true"></span>' : '')+
+                 esc(mmdd(day.date))+'</span>'+
+                 '<span class="toc-count">'+items.length+'</span></a></li>';
+
+      html += '<section class="day" id="'+secId+'">';
+      html += '<div class="day-h"><span class="day-label">'+esc(mmdd(day.date))+
+              '<span class="day-wd">'+esc(wd(day.date))+'</span></span>'+
+              '<span class="day-rule" aria-hidden="true"></span>'+
+              '<span class="day-meta">'+items.length+' 条</span></div>';
+
+      items.forEach(function(it){
+        var cls = 'card grade-' + esc(it.grade);
+        var badge = '<span class="badge b-'+esc(it.grade)+'">'+esc(it.grade)+' 级</span>';
+        var url = esc(it.url);
+        var meta = '<div class="meta">'+
+                   '<span>'+esc(it.published_at||'')+'</span>'+
+                   '<span class="meta-src">'+esc(it.source)+'</span>'+
+                   (it.doc_no ? '<span class="meta-doc">'+esc(it.doc_no)+'</span>' : '')+
+                   '<a class="src" href="'+url+'" target="_blank" rel="noopener">打开原文 '+ICON_EXT+'</a>'+
+                   '</div>';
+
+        if(it.grade === 'S' && it.brief){
+          var raw = String(it.body||'').trim();
+          var rawBlock = raw
+            ? '<details class="raw"><summary>'+ICON_DOC+' 查看原文（'+raw.length+' 字）</summary>'+
+              '<div class="body">'+paras(raw, qRaw)+'</div></details>'
+            : '';
+          html += '<details class="'+cls+'" open><summary><h3>'+badge+highlight(it.title, qRaw)+'</h3>'+ICON_CHEVRON+'</summary>'+
+                  '<div class="section-bar">'+
+                  '<span class="kind kind-ai">'+ICON_SPARK+' AI 政策解读</span>'+
+                  '<button type="button" class="copy-btn" data-copy="'+esc(it.id)+'">'+ICON_COPY+'<span>复制解读</span></button>'+
+                  '</div>'+
+                  '<div class="body">'+paras(it.brief, qRaw)+'</div>'+
+                  rawBlock + meta + '</details>';
+        } else {
+          var label = it.trust === 'media' ? '媒体快讯' : '官方原文';
+          var bodyHtml = bodyBlock(it, qRaw);
+          html += '<article class="'+cls+'"><h3>'+badge+highlight(it.title, qRaw)+'</h3>'+
+                  (bodyHtml ? '<div class="section-bar"><span class="kind">'+label+'</span></div>' + bodyHtml : '')+
+                  meta+'</article>';
+        }
+      });
+      html += '</section>';
+    });
+
+    toc.innerHTML = tocHtml || '<li class="toc-link">暂无日期</li>';
+    app.innerHTML = html || '<div class="empty">当前筛选条件下没有匹配的政策条目。</div>';
+
+    var filtered = (state.g !== 'ALL' || state.src !== 'ALL' || !!qRaw);
+    document.getElementById('resultBar').innerHTML = filtered
+      ? '<span>匹配到 <strong>'+total+'</strong> 条（共 '+dayVisible+' 天）</span>'+
+        '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
+      : '<span>按发布日期倒序展示 · 窗口 '+D.days_count+' 天共 '+D.total+' 条</span>';
+
+    document.getElementById('sub').textContent =
+      '更新于 ' + D.generated + ' · 共 ' + D.total + ' 条 · 回看 ' + D.days_count + ' 天';
+    document.getElementById('foot').textContent =
+      'S 级展示 AI 政策解读与原文对照 · A/B 级展示快讯与原文摘要 · 本地离线单文件';
+    document.getElementById('qClear').classList.toggle('show', !!state.q);
+    updateActiveToc();
+  }
+
+  function updateActiveToc(){
+    var links = document.querySelectorAll('.toc-link[data-sec]');
+    if(!links.length) return;
+    var activeId = links[0].getAttribute('data-sec');
+    for(var i=0;i<links.length;i++){
+      var sec = document.getElementById(links[i].getAttribute('data-sec'));
+      if(sec && sec.getBoundingClientRect().top <= 130){
+        activeId = links[i].getAttribute('data-sec');
+      }
+    }
+    links.forEach(function(a){
+      a.classList.toggle('active', a.getAttribute('data-sec') === activeId);
+    });
+  }
+
+  document.getElementById('themeBtn').addEventListener('click', function(){
+    var cur = document.documentElement.getAttribute('data-theme');
+    setTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  document.getElementById('viewTabs').addEventListener('click', function(e){
+    var btn = e.target.closest('[data-view]');
+    if(!btn) return;
+    var next = btn.getAttribute('data-view');
+    if(next && next !== state.view){
+      state.view = next;
+      try{ history.replaceState(null, '', '#' + next); }catch(err){}
+      render();
+    }
+  });
+
+  function onStatOrChipClick(e){
+    if(state.view === 'stocks'){
+      var cb = e.target.closest('[data-cat]');
+      if(!cb) return;
+      state.stockCat = cb.getAttribute('data-cat');
+      render();
+      return;
+    }
+    var b = e.target.closest('[data-g]');
+    if(!b) return;
+    state.g = b.getAttribute('data-g');
+    render();
+  }
+  document.getElementById('stats').addEventListener('click', onStatOrChipClick);
+  document.getElementById('chips').addEventListener('click', onStatOrChipClick);
+
+  document.getElementById('toc').addEventListener('click', function(e){
+    var btn = e.target.closest('[data-code]');
+    if(!btn || state.view !== 'stocks') return;
+    state.stockCode = btn.getAttribute('data-code');
+    render();
+  });
+
+  srcSel.addEventListener('change', function(e){
+    if(state.view === 'stocks'){
+      state.stockCode = e.target.value;
+    } else {
+      state.src = e.target.value;
+    }
+    render();
+  });
+
+  qInput.addEventListener('input', function(e){
+    if(state.view === 'stocks'){
+      state.stockQ = e.target.value;
+    } else {
+      state.q = e.target.value;
+    }
+    render();
+  });
+  document.getElementById('qClear').addEventListener('click', function(){
+    if(state.view === 'stocks'){
+      state.stockQ = '';
+    } else {
+      state.q = '';
+    }
+    qInput.value = '';
+    qInput.focus();
+    render();
+  });
+
+  document.getElementById('resultBar').addEventListener('click', function(e){
+    if(e.target && e.target.id === 'resetBtn'){
+      if(state.view === 'stocks'){
+        state.stockCode = 'ALL';
+        state.stockCat = 'ALL';
+        state.stockQ = '';
+      } else {
+        state.g = 'ALL';
+        state.src = 'ALL';
+        state.q = '';
+      }
+      qInput.value = '';
+      srcSel.value = 'ALL';
+      render();
+    }
+  });
+
+  document.getElementById('app').addEventListener('click', function(e){
+    var pill = e.target.closest('.stock-pill[data-code]');
+    if(pill && state.view === 'stocks'){
+      var code = pill.getAttribute('data-code');
+      state.stockCode = (state.stockCode === code ? 'ALL' : code);
+      render();
+      return;
+    }
+    var btn = e.target.closest('.copy-btn');
+    if(!btn) return;
+    var text = briefMap[btn.getAttribute('data-copy')] || '';
+    if(!text) return;
+    var done = function(){
+      var span = btn.querySelector('span');
+      if(span){
+        span.textContent = '已复制';
+        setTimeout(function(){ span.textContent = '复制解读'; }, 1600);
+      }
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(done);
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try{ document.execCommand('copy'); }catch(err){}
+      document.body.removeChild(ta);
+      done();
+    }
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.key === '/' && document.activeElement !== qInput &&
+       !/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){
+      e.preventDefault();
+      qInput.focus();
+    } else if(e.key === 'Escape' && document.activeElement === qInput){
+      if(qInput.value){
+        if(state.view === 'stocks') state.stockQ = '';
+        else state.q = '';
+        qInput.value = '';
+        render();
+      } else {
+        qInput.blur();
+      }
+    }
+  });
+
+  var controls = document.getElementById('controls');
+  var topBtn = document.getElementById('topBtn');
+  var ticking = false;
+  window.addEventListener('scroll', function(){
+    if(ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(function(){
+      var rect = controls.getBoundingClientRect();
+      controls.classList.toggle('stuck', rect.top <= 1);
+      topBtn.classList.toggle('show', window.scrollY > 360);
+      updateActiveToc();
+      ticking = false;
+    });
+  }, {passive:true});
+
+  topBtn.addEventListener('click', function(){
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def build(days: int = 30) -> Path:
+    conn = store.connect()
+    today = date.today()
+    cutoff = (today - timedelta(days=days)).isoformat()
+    rows = store.items_between(conn, cutoff, today.isoformat())
+    briefs = store.briefs_for(conn, BRIEF_VERSION)
+
+    buckets: dict[str, list] = {}
+    for r in rows:
+        key = (r["published_at"] or "")[:10] or "未知"
+        body = (r["body"] or "").strip()
+        if len(body) > 4000:
+            body = body[:4000] + "……（完整内容见原文）"
+        buckets.setdefault(key, []).append({
+            "id": r["id"],
+            "title": r["title"],
+            "url": r["url"],
+            "source": r["source_name"],
+            "published_at": r["published_at"],
+            "doc_no": r["doc_no"],
+            "grade": r["grade"] or "B",
+            "trust": r["trust"] or "official",
+            "body": body,
+            "brief": briefs.get(r["id"], "") if (r["grade"] or "") == "S" else "",
+        })
+
+    out_days = []
+    for key in sorted(buckets, reverse=True):
+        items = buckets[key]
+        order = {"S": 0, "A": 1, "B": 2}
+        items.sort(key=lambda x: (order.get(x["grade"], 3), x["published_at"] or ""))
+        out_days.append({"date": key, "items": items})
+
+    stock_cutoff = (today - timedelta(days=max(days, 30))).isoformat()
+    watchlist_rows = store.list_watchlist(conn, active_only=True)
+    stock_rows = store.stock_items_between(conn, stock_cutoff, today.isoformat())
+
+    data = {
+        "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "total": len(rows),
+        "days_count": days,
+        "headline": store.get_latest_digest(conn),
+        "days": out_days,
+        "stocks": {
+            "watchlist": [
+                {
+                    "code": w["code"],
+                    "name": w["name"],
+                    "exchange": w["exchange"],
+                    "note": w["note"] or "",
+                    "added_at": w["added_at"],
+                }
+                for w in watchlist_rows
+            ],
+            "items": [
+                {
+                    "id": s["id"],
+                    "code": s["code"],
+                    "stock_name": s["stock_name"],
+                    "exchange": s["exchange"],
+                    "item_type": s["item_type"],
+                    "category": s["category"],
+                    "is_important": bool(s["is_important"]),
+                    "source_name": s["source_name"],
+                    "title": s["title"],
+                    "summary": s["summary"] or "",
+                    "url": s["url"],
+                    "published_at": s["published_at"] or "",
+                }
+                for s in stock_rows
+            ],
+        },
+    }
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(HTML.replace("__DATA__", payload), encoding="utf-8")
+    return OUT
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="政策雷达 · 生成静态网页")
+    ap.add_argument("--days", type=int, default=30)
+    args = ap.parse_args()
+    path = build(args.days)
+    print(f"已生成 {path}  （{path.stat().st_size // 1024} KB）")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
