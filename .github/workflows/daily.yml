@@ -2,8 +2,8 @@ name: Daily Policy Radar
 
 on:
   schedule:
-    # UTC 12:00 = 北京时间 20:00 每天定时执行
-    - cron: '0 12 * * *'
+    # UTC 10:00 = 北京时间 18:00 每天定时执行
+    - cron: '0 10 * * *'
   workflow_dispatch:
     inputs:
       notify:
