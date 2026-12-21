@@ -221,6 +221,24 @@ def get_digest_for_date(conn: sqlite3.Connection, run_date: str) -> dict | None:
         return None
 
 
+def digests_between(conn: sqlite3.Connection, start_date: str, end_date: str) -> dict[str, dict]:
+    """返回日期区间内每天最新一条核心判断，按 YYYY-MM-DD 索引。"""
+    out: dict[str, dict] = {}
+    for row in conn.execute(
+        "select run_date, output from daily_digests "
+        "where run_date >= ? and run_date <= ? "
+        "order by run_date asc, created_at asc",
+        (start_date, end_date),
+    ):
+        try:
+            parsed = json.loads(row[1])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(parsed, dict) and parsed.get("headline"):
+            out[row[0]] = parsed
+    return out
+
+
 def save_digest(conn: sqlite3.Connection, run_date: str, fingerprint: str,
                 output: str) -> None:
     conn.execute(

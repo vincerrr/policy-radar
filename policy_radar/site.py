@@ -128,6 +128,7 @@ body{
   -webkit-font-smoothing:antialiased;
   text-rendering:optimizeLegibility;
 }
+button,input,select{font-family:inherit}
 .sr-only{
   position:absolute;width:1px;height:1px;padding:0;margin:-1px;
   overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
@@ -139,19 +140,22 @@ body{
 
 /* Layout shell */
 .shell{
-  max-width:1100px;
+  max-width:1140px;
   margin:0 auto;
   padding:24px 20px 80px;
   display:grid;
-  grid-template-columns:188px minmax(0,780px);
+  grid-template-columns:248px minmax(0,780px);
   gap:28px;
   align-items:start;
 }
 .toc{
   position:sticky;
-  top:24px;
-  padding-top:6px;
+  top:20px;
+  padding-top:4px;
+  max-height:calc(100vh - 36px);
+  overflow-y:auto;
 }
+.toc-section{margin-top:16px}
 .toc-title{
   font-size:11px;
   font-weight:700;
@@ -167,8 +171,6 @@ body{
   display:flex;
   flex-direction:column;
   gap:2px;
-  max-height:calc(100vh - 110px);
-  overflow-y:auto;
 }
 .toc-link{
   display:flex;
@@ -278,11 +280,235 @@ body{
 }
 
 /* View switcher */
+.view-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-top:16px;
+  flex-wrap:wrap;
+}
 .view-tabs{
   display:flex;
   align-items:center;
   gap:8px;
-  margin-top:16px;
+}
+.cal-toggle-btn{
+  display:none;
+  align-items:center;
+  gap:6px;
+  height:38px;
+  padding:0 13px;
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+  margin-left:auto;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.cal-toggle-btn:hover{
+  background:var(--surface-subtle);
+  border-color:var(--border-strong);
+}
+.cal-toggle-btn.on{
+  border-color:var(--link);
+  color:var(--link);
+  background:var(--surface);
+  box-shadow:0 0 0 1px var(--link);
+}
+.cal-drawer{
+  margin-top:12px;
+  max-width:340px;
+}
+.cal-drawer[hidden]{display:none}
+
+/* Calendar card */
+.cal-card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  padding:12px;
+  box-shadow:var(--shadow-sm);
+}
+.cal-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  margin-bottom:10px;
+}
+.cal-head-left{
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+.cal-month{
+  font-size:13.5px;
+  font-weight:700;
+  color:var(--text);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.cal-nav-group{
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+.cal-nav{
+  width:26px;
+  height:26px;
+  border-radius:6px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  padding:0;
+  transition:background .15s,border-color .15s,opacity .15s;
+}
+.cal-nav:hover:not(:disabled){
+  background:var(--surface-subtle);
+  border-color:var(--border-strong);
+}
+.cal-nav:disabled{
+  opacity:.32;
+  cursor:default;
+}
+.cal-latest{
+  border:0;
+  background:var(--surface-subtle);
+  color:var(--link);
+  font-size:11px;
+  font-weight:650;
+  padding:2px 6px;
+  border-radius:5px;
+  cursor:pointer;
+  transition:background .15s;
+}
+.cal-latest:hover{background:var(--border)}
+.cal-weekdays{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:2px;
+  margin-bottom:4px;
+  text-align:center;
+  font-size:11px;
+  font-weight:600;
+  color:var(--muted-soft);
+}
+.cal-grid{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:2px;
+}
+.cal-day{
+  height:31px;
+  border-radius:7px;
+  border:1px solid transparent;
+  background:transparent;
+  color:var(--muted-soft);
+  font-size:12px;
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  padding:0;
+  line-height:1;
+}
+.cal-day.cal-pad{pointer-events:none}
+.cal-day.no-data{
+  opacity:.36;
+  cursor:default;
+}
+.cal-day.has-data{
+  color:var(--text);
+  font-weight:600;
+  cursor:pointer;
+  transition:background .12s,border-color .12s,color .12s;
+}
+.cal-day.has-data:hover{
+  background:var(--surface-subtle);
+  border-color:var(--border-strong);
+}
+.cal-day.is-today{
+  border-color:var(--link);
+}
+.cal-day.is-selected{
+  background:var(--hero-bg);
+  color:var(--hero-fg);
+  border-color:var(--hero-bg);
+  font-weight:700;
+}
+[data-theme="dark"] .cal-day.is-selected{
+  background:var(--link);
+  color:#020617;
+  border-color:var(--link);
+}
+.cal-dot{
+  width:4px;
+  height:4px;
+  border-radius:50%;
+  flex-shrink:0;
+}
+.cal-dot-s{background:var(--s-rail)}
+.cal-dot-a{background:var(--a-rail)}
+.cal-dot-b{background:var(--muted-soft)}
+.cal-dot-news{background:var(--link)}
+.cal-day.is-selected .cal-dot{background:#FFFFFF}
+[data-theme="dark"] .cal-day.is-selected .cal-dot{background:#020617}
+.cal-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  margin-top:10px;
+  padding-top:9px;
+  border-top:1px solid var(--border);
+  font-size:11px;
+  color:var(--muted-soft);
+}
+.cal-legend{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.cal-leg-item{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+}
+.cal-all-btn{
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  font-size:11.5px;
+  font-weight:600;
+  padding:2px 6px;
+  border-radius:5px;
+  cursor:pointer;
+  transition:background .12s,color .12s;
+  white-space:nowrap;
+}
+.cal-all-btn:hover{
+  background:var(--surface-subtle);
+  color:var(--text);
+}
+.cal-all-btn.active{
+  color:var(--link);
+  background:var(--surface-subtle);
+}
+.result-actions{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
 }
 .view-tab{
   display:inline-flex;
@@ -296,6 +522,7 @@ body{
   color:var(--muted);
   font-size:13.5px;
   font-weight:650;
+  line-height:1;
   cursor:pointer;
   transition:background .15s,color .15s,border-color .15s,box-shadow .15s;
 }
@@ -311,9 +538,15 @@ body{
   box-shadow:var(--shadow-sm);
 }
 .view-tab .n{
-  font-family:var(--font-mono);
+  font-family:inherit;
   font-size:11.5px;
-  padding:1px 6px;
+  font-variant-numeric:tabular-nums;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  height:20px;
+  padding:0 7px;
+  line-height:1;
   border-radius:999px;
   background:rgba(148,163,184,.18);
   color:inherit;
@@ -431,6 +664,7 @@ body{
 .chip{
   display:inline-flex;
   align-items:center;
+  justify-content:center;
   gap:6px;
   height:36px;
   padding:0 12px;
@@ -440,6 +674,7 @@ body{
   color:var(--text);
   font-size:13.5px;
   font-weight:550;
+  line-height:1;
   cursor:pointer;
   transition:background .15s,color .15s,border-color .15s;
 }
@@ -453,8 +688,9 @@ body{
   border-color:var(--ink);
 }
 .chip .n{
-  font-family:var(--font-mono);
-  font-size:11.5px;
+  font-family:inherit;
+  font-size:12px;
+  line-height:1;
   opacity:.75;
   font-variant-numeric:tabular-nums;
 }
@@ -466,19 +702,42 @@ body{
   flex:1;
   min-width:220px;
 }
+.select-wrap{
+  position:relative;
+  flex-shrink:0;
+  max-width:190px;
+}
 .src-select{
+  -webkit-appearance:none;
+  appearance:none;
+  display:block;
+  width:100%;
   height:36px;
+  line-height:34px;
   padding:0 28px 0 11px;
   border-radius:var(--radius-sm);
   border:1px solid var(--border);
   background:var(--surface);
   color:var(--text);
   font-size:13px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
   cursor:pointer;
-  max-width:155px;
+  max-width:190px;
   transition:border-color .15s;
 }
+.src-select::-ms-expand{display:none}
+.src-select::picker-icon{display:none}
 .src-select:hover{border-color:var(--border-strong)}
+.select-caret{
+  position:absolute;
+  right:9px;
+  top:50%;
+  transform:translateY(-50%);
+  color:var(--muted-soft);
+  pointer-events:none;
+}
 
 .search-wrap{
   position:relative;
@@ -496,6 +755,7 @@ body{
 .search-input{
   width:100%;
   height:36px;
+  line-height:1;
   padding:0 34px 0 34px;
   border-radius:var(--radius-sm);
   border:1px solid var(--border);
@@ -948,14 +1208,16 @@ mark{
     max-width:800px;
   }
   .toc{display:none}
+  .cal-toggle-btn{display:inline-flex}
 }
 @media(max-width:600px){
   .shell{padding:16px 14px 72px}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .masthead{flex-direction:column;align-items:stretch}
   .theme-btn{align-self:flex-start}
+  .cal-drawer{max-width:100%}
   .filter-right{min-width:100%}
-  .src-select{max-width:130px}
+  .select-wrap,.src-select{max-width:145px}
   .card,.card.grade-S{padding:14px 15px}
   .headline{padding:15px 16px}
   .headline-text{font-size:16.5px}
@@ -969,9 +1231,12 @@ mark{
 </head>
 <body>
 <div class="shell">
-  <aside class="toc" aria-label="导航目录">
-    <div class="toc-title" id="tocTitle">日期目录</div>
-    <ul class="toc-list" id="toc"></ul>
+  <aside class="toc" aria-label="日历与导航">
+    <div id="calSidebar" class="cal-card" aria-label="日期日历"></div>
+    <div class="toc-section" id="tocSection">
+      <div class="toc-title" id="tocTitle">日期目录</div>
+      <ul class="toc-list" id="toc"></ul>
+    </div>
   </aside>
 
   <div class="main-col">
@@ -993,7 +1258,11 @@ mark{
       <button type="button" class="theme-btn" id="themeBtn" aria-label="切换浅色或深色主题"></button>
     </header>
 
-    <nav class="view-tabs" id="viewTabs" aria-label="视图切换"></nav>
+    <div class="view-bar">
+      <nav class="view-tabs" id="viewTabs" aria-label="视图切换"></nav>
+      <button type="button" class="cal-toggle-btn" id="calToggleBtn" aria-expanded="false" aria-controls="calDrawer"></button>
+    </div>
+    <div id="calDrawer" class="cal-drawer" hidden></div>
 
     <section class="stats" id="stats" aria-label="分级统计"></section>
     <div id="headlineBox"></div>
@@ -1002,9 +1271,14 @@ mark{
       <div class="chips" id="chips" role="group" aria-label="按等级筛选"></div>
       <div class="filter-right">
         <label for="srcSel" class="sr-only">按信源筛选</label>
-        <select id="srcSel" class="src-select" aria-label="按信源筛选">
-          <option value="ALL">全部信源</option>
-        </select>
+        <div class="select-wrap">
+          <select id="srcSel" class="src-select" aria-label="按信源筛选">
+            <option value="ALL">全部信源</option>
+          </select>
+          <svg class="select-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </div>
         <div class="search-wrap">
           <label for="q" class="sr-only">搜索标题、正文或信源</label>
           <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1037,12 +1311,21 @@ mark{
 (function(){
   var D = JSON.parse(document.getElementById('data').textContent);
   var stockData = D.stocks || {watchlist:[], items:[]};
+  var digestsMap = D.digests || {};
+  var todayStr = (D.generated || '').slice(0, 10);
   var state = {
     view: (location.hash === '#stocks' ? 'stocks' : 'policy'),
     g:'ALL', src:'ALL', q:'',
+    date: null,
+    calMonth: '',
+    calOpen: false,
     stockCode:'ALL', stockCat:'ALL', stockQ:''
   };
   var briefMap = {};
+
+  var ICON_CAL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>';
+  var ICON_PREV = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+  var ICON_NEXT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
 
   var ICON_CHEVRON = '<svg class="caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
   var ICON_EXT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
@@ -1113,16 +1396,155 @@ mark{
     return d.slice(5,7)+'月'+d.slice(8,10)+'日';
   }
 
-  var counts = {ALL:0, S:0, A:0, B:0};
   var srcSet = {};
   D.days.forEach(function(day){
     day.items.forEach(function(it){
-      counts.ALL += 1;
-      counts[it.grade] = (counts[it.grade] || 0) + 1;
       if(it.source) srcSet[it.source] = (srcSet[it.source] || 0) + 1;
       if(it.brief) briefMap[String(it.id)] = it.title + '\n\n' + it.brief;
     });
   });
+
+  function computePolicyCounts(dateFilter){
+    var c = {ALL:0, S:0, A:0, B:0};
+    D.days.forEach(function(day){
+      if(dateFilter && day.date !== dateFilter) return;
+      day.items.forEach(function(it){
+        c.ALL += 1;
+        c[it.grade] = (c[it.grade] || 0) + 1;
+      });
+    });
+    return c;
+  }
+
+  function buildDayIndex(){
+    var map = {};
+    if(state.view === 'policy'){
+      D.days.forEach(function(day){
+        if(!day.date || day.date.length < 10) return;
+        var s = 0, a = 0, b = 0;
+        day.items.forEach(function(it){
+          if(it.grade === 'S') s += 1;
+          else if(it.grade === 'A') a += 1;
+          else b += 1;
+        });
+        var total = s + a + b;
+        if(!total) return;
+        map[day.date] = {
+          count: total,
+          dot: s ? 'cal-dot-s' : (a ? 'cal-dot-a' : 'cal-dot-b'),
+          tip: day.date + '：' + total + ' 条' + (s ? '（S级 ' + s + '）' : (a ? '（A级 ' + a + '）' : ''))
+        };
+      });
+    } else {
+      (stockData.items || []).forEach(function(it){
+        if(state.stockCode !== 'ALL' && it.code !== state.stockCode) return;
+        var d = (it.published_at || '').slice(0, 10);
+        if(!d || d.length < 10) return;
+        if(!map[d]) map[d] = {count:0, imp:0};
+        map[d].count += 1;
+        if(it.is_important) map[d].imp += 1;
+      });
+      Object.keys(map).forEach(function(d){
+        var e = map[d];
+        e.dot = e.imp ? 'cal-dot-s' : 'cal-dot-news';
+        e.tip = d + '：' + e.count + ' 条' + (e.imp ? '（重要 ' + e.imp + '）' : '');
+      });
+    }
+    return map;
+  }
+
+  function shiftMonth(ym, delta){
+    var y = parseInt(ym.slice(0,4), 10);
+    var m = parseInt(ym.slice(5,7), 10) - 1 + delta;
+    var dt = new Date(y, m, 1);
+    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+  }
+
+  function renderCalendarHtml(dayMap, months){
+    var maxM = months.length ? months[months.length - 1] : (todayStr ? todayStr.slice(0,7) : '2026-12');
+    var minM = months.length ? months[0] : maxM;
+    var ym = state.calMonth || maxM;
+    if(ym < minM) ym = minM;
+    if(ym > maxM) ym = maxM;
+    state.calMonth = ym;
+
+    var y = parseInt(ym.slice(0,4), 10);
+    var m0 = parseInt(ym.slice(5,7), 10) - 1;
+    var firstDow = (new Date(y, m0, 1).getDay() + 6) % 7;
+    var daysInMonth = new Date(y, m0 + 1, 0).getDate();
+
+    var prevDisabled = ym <= minM ? ' disabled' : '';
+    var nextDisabled = ym >= maxM ? ' disabled' : '';
+    var latestBtn = ym !== maxM ? '<button type="button" class="cal-latest" data-cal-action="latest">最新</button>' : '';
+
+    var cells = '';
+    for(var e = 0; e < firstDow; e++){
+      cells += '<span class="cal-day cal-pad" aria-hidden="true"></span>';
+    }
+    for(var d = 1; d <= daysInMonth; d++){
+      var ds = ym + '-' + String(d).padStart(2, '0');
+      var info = dayMap[ds];
+      var isToday = ds === todayStr;
+      var isSel = ds === state.date;
+      if(info){
+        var cls = 'cal-day has-data' + (isToday ? ' is-today' : '') + (isSel ? ' is-selected' : '');
+        cells += '<button type="button" class="'+cls+'" data-cal-date="'+ds+'" title="'+esc(info.tip)+'" aria-label="'+esc(info.tip)+'" aria-pressed="'+(isSel?'true':'false')+'">'+
+                 '<span>'+d+'</span><span class="cal-dot '+info.dot+'" aria-hidden="true"></span></button>';
+      } else {
+        var ncls = 'cal-day no-data' + (isToday ? ' is-today' : '');
+        cells += '<span class="'+ncls+'" aria-disabled="true"><span>'+d+'</span></span>';
+      }
+    }
+
+    var legend = state.view === 'policy'
+      ? '<span class="cal-leg-item"><span class="cal-dot cal-dot-s" aria-hidden="true"></span>S</span>'+
+        '<span class="cal-leg-item"><span class="cal-dot cal-dot-a" aria-hidden="true"></span>A</span>'+
+        '<span class="cal-leg-item"><span class="cal-dot cal-dot-b" aria-hidden="true"></span>B</span>'
+      : '<span class="cal-leg-item"><span class="cal-dot cal-dot-s" aria-hidden="true"></span>重要</span>'+
+        '<span class="cal-leg-item"><span class="cal-dot cal-dot-news" aria-hidden="true"></span>动态</span>';
+
+    var allActive = !state.date ? ' active' : '';
+    return '<div class="cal-head">'+
+           '<div class="cal-head-left"><span class="cal-month">'+y+'年 '+(m0+1)+'月</span>'+latestBtn+'</div>'+
+           '<div class="cal-nav-group">'+
+           '<button type="button" class="cal-nav" data-cal-nav="-1" aria-label="上个月"'+prevDisabled+'>'+ICON_PREV+'</button>'+
+           '<button type="button" class="cal-nav" data-cal-nav="1" aria-label="下个月"'+nextDisabled+'>'+ICON_NEXT+'</button>'+
+           '</div></div>'+
+           '<div class="cal-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>'+
+           '<div class="cal-grid" role="grid" aria-label="'+y+'年'+(m0+1)+'月日历">'+cells+'</div>'+
+           '<div class="cal-foot"><div class="cal-legend">'+legend+'</div>'+
+           '<button type="button" class="cal-all-btn'+allActive+'" data-cal-action="all">查看全部</button></div>';
+  }
+
+  function renderCalendars(dayMap){
+    var dates = Object.keys(dayMap).sort();
+    var monthSet = {};
+    dates.forEach(function(d){ monthSet[d.slice(0,7)] = true; });
+    if(todayStr && todayStr.length >= 7) monthSet[todayStr.slice(0,7)] = true;
+    var months = Object.keys(monthSet).sort();
+
+    if(!state.calMonth){
+      state.calMonth = state.date ? state.date.slice(0,7) : (dates.length ? dates[dates.length - 1].slice(0,7) : (todayStr.slice(0,7) || '2026-12'));
+    }
+
+    var calHtml = renderCalendarHtml(dayMap, months);
+    var sidebar = document.getElementById('calSidebar');
+    if(sidebar) sidebar.innerHTML = calHtml;
+
+    var drawer = document.getElementById('calDrawer');
+    if(drawer){
+      drawer.innerHTML = '<div class="cal-card">'+calHtml+'</div>';
+      drawer.hidden = !state.calOpen;
+    }
+
+    var toggleBtn = document.getElementById('calToggleBtn');
+    if(toggleBtn){
+      var label = state.date ? mmdd(state.date) : '按日历查看';
+      toggleBtn.innerHTML = ICON_CAL + '<span>' + esc(label) + '</span>';
+      toggleBtn.classList.toggle('on', !!state.date || state.calOpen);
+      toggleBtn.setAttribute('aria-expanded', state.calOpen ? 'true' : 'false');
+    }
+  }
 
   var srcSel = document.getElementById('srcSel');
   var qInput = document.getElementById('q');
@@ -1171,7 +1593,7 @@ mark{
     }).join('');
   }
 
-  function renderStatsAndChips(){
+  function renderStatsAndChips(counts){
     var defs = [
       {g:'ALL', label:'全部条目', short:'全部', dot:'dot-all'},
       {g:'S',   label:'S 级 · 重点解读', short:'S 级', dot:'dot-s'},
@@ -1194,12 +1616,23 @@ mark{
 
   function renderHeadline(){
     var box = document.getElementById('headlineBox');
-    if(state.view === 'policy' && D.headline && D.headline.headline && state.g === 'ALL' && state.src === 'ALL' && !state.q.trim()){
+    if(state.view !== 'policy' || state.g !== 'ALL' || state.src !== 'ALL' || state.q.trim()){
+      box.innerHTML = '';
+      return;
+    }
+    var h = null, kicker = '核心判断';
+    if(state.date){
+      h = digestsMap[state.date] || null;
+      kicker = mmdd(state.date) + ' 核心判断';
+    } else {
+      h = D.headline || null;
+    }
+    if(h && h.headline){
       box.innerHTML =
-        '<section class="headline" aria-label="核心判断">'+
-        '<div class="headline-kicker">'+ICON_SPARK+'<span>核心判断</span></div>'+
-        '<p class="headline-text">'+esc(D.headline.headline)+'</p>'+
-        (D.headline.why ? '<p class="headline-why">'+esc(D.headline.why)+'</p>' : '')+
+        '<section class="headline" aria-label="'+esc(kicker)+'">'+
+        '<div class="headline-kicker">'+ICON_SPARK+'<span>'+esc(kicker)+'</span></div>'+
+        '<p class="headline-text">'+esc(h.headline)+'</p>'+
+        (h.why ? '<p class="headline-why">'+esc(h.why)+'</p>' : '')+
         '</section>';
     } else {
       box.innerHTML = '';
@@ -1213,7 +1646,9 @@ mark{
     wl.forEach(function(w){ byCode[w.code] = w; });
 
     var scoped = itemsAll.filter(function(it){
-      return state.stockCode === 'ALL' || it.code === state.stockCode;
+      if(state.stockCode !== 'ALL' && it.code !== state.stockCode) return false;
+      if(state.date && (it.published_at || '').slice(0, 10) !== state.date) return false;
+      return true;
     });
     var catCounts = {ALL:scoped.length, IMPORTANT:0, ANN:0, '业绩财报':0, '重大事项':0, '常规公告':0, '个股新闻':0};
     scoped.forEach(function(it){
@@ -1250,6 +1685,7 @@ mark{
     }).join('');
 
     document.getElementById('headlineBox').innerHTML = '';
+    document.getElementById('tocSection').hidden = false;
     document.getElementById('tocTitle').textContent = '自选股列表';
 
     var countByCode = {};
@@ -1336,11 +1772,19 @@ mark{
       app.innerHTML = html;
     }
 
-    var filtered = (state.stockCode !== 'ALL' || state.stockCat !== 'ALL' || !!qRaw);
-    document.getElementById('resultBar').innerHTML = filtered
-      ? '<span>匹配到 <strong>'+filteredItems.length+'</strong> 条动态</span>'+
-        '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
-      : '<span>已关注 '+wl.length+' 只股票 · 重点标注「业绩财报」与「重大事项」</span>';
+    var otherFiltered = (state.stockCode !== 'ALL' || state.stockCat !== 'ALL' || !!qRaw);
+    if(state.date){
+      document.getElementById('resultBar').innerHTML =
+        '<span>正在查看 <strong>'+esc(state.date)+'</strong>（'+esc(wd(state.date))+'）· 共 <strong>'+filteredItems.length+'</strong> 条动态</span>'+
+        '<span class="result-actions"><button type="button" class="reset-link" id="clearDateBtn">查看全部日期</button>'+
+        (otherFiltered ? '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>' : '')+
+        '</span>';
+    } else {
+      document.getElementById('resultBar').innerHTML = otherFiltered
+        ? '<span>匹配到 <strong>'+filteredItems.length+'</strong> 条动态</span>'+
+          '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
+        : '<span>已关注 '+wl.length+' 只股票 · 重点标注「业绩财报」与「重大事项」</span>';
+    }
 
     document.getElementById('sub').textContent =
       '更新于 ' + D.generated + ' · 自选 ' + wl.length + ' 只 · 动态 ' + itemsAll.length + ' 条';
@@ -1354,23 +1798,25 @@ mark{
   function render(){
     renderViewTabs();
     rebuildSelectOptions();
+    var dayMap = buildDayIndex();
+    renderCalendars(dayMap);
     if(state.view === 'stocks'){
       renderStocks();
       return;
     }
-    document.getElementById('tocTitle').textContent = '日期目录';
+    document.getElementById('tocSection').hidden = true;
     qInput.value = state.q;
     qInput.placeholder = '搜索标题、正文…（按 / 聚焦）';
-    renderStatsAndChips();
+    renderStatsAndChips(computePolicyCounts(state.date));
     renderHeadline();
 
     var app = document.getElementById('app');
-    var toc = document.getElementById('toc');
     var qRaw = state.q.trim();
     var q = qRaw.toLowerCase();
-    var html = '', tocHtml = '', total = 0, dayVisible = 0;
+    var html = '', total = 0, dayVisible = 0;
 
     D.days.forEach(function(day){
+      if(state.date && day.date !== state.date) return;
       var items = day.items.filter(function(it){
         if(state.g !== 'ALL' && it.grade !== state.g) return false;
         if(state.src !== 'ALL' && it.source !== state.src) return false;
@@ -1383,12 +1829,6 @@ mark{
       dayVisible += 1;
 
       var secId = 'day-' + day.date.replace(/[^0-9a-zA-Z]/g, '');
-      var hasS = items.some(function(it){ return it.grade === 'S'; });
-      tocHtml += '<li><a class="toc-link" href="#'+secId+'" data-sec="'+secId+'">'+
-                 '<span>'+(hasS ? '<span class="toc-dot" aria-hidden="true"></span>' : '')+
-                 esc(mmdd(day.date))+'</span>'+
-                 '<span class="toc-count">'+items.length+'</span></a></li>';
-
       html += '<section class="day" id="'+secId+'">';
       html += '<div class="day-h"><span class="day-label">'+esc(mmdd(day.date))+
               '<span class="day-wd">'+esc(wd(day.date))+'</span></span>'+
@@ -1430,21 +1870,27 @@ mark{
       html += '</section>';
     });
 
-    toc.innerHTML = tocHtml || '<li class="toc-link">暂无日期</li>';
     app.innerHTML = html || '<div class="empty">当前筛选条件下没有匹配的政策条目。</div>';
 
-    var filtered = (state.g !== 'ALL' || state.src !== 'ALL' || !!qRaw);
-    document.getElementById('resultBar').innerHTML = filtered
-      ? '<span>匹配到 <strong>'+total+'</strong> 条（共 '+dayVisible+' 天）</span>'+
-        '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
-      : '<span>按发布日期倒序展示 · 窗口 '+D.days_count+' 天共 '+D.total+' 条</span>';
+    var otherFiltered = (state.g !== 'ALL' || state.src !== 'ALL' || !!qRaw);
+    if(state.date){
+      document.getElementById('resultBar').innerHTML =
+        '<span>正在查看 <strong>'+esc(state.date)+'</strong>（'+esc(wd(state.date))+'）· 共 <strong>'+total+'</strong> 条</span>'+
+        '<span class="result-actions"><button type="button" class="reset-link" id="clearDateBtn">查看全部日期</button>'+
+        (otherFiltered ? '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>' : '')+
+        '</span>';
+    } else {
+      document.getElementById('resultBar').innerHTML = otherFiltered
+        ? '<span>匹配到 <strong>'+total+'</strong> 条（共 '+dayVisible+' 天）</span>'+
+          '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
+        : '<span>按发布日期倒序展示 · 窗口 '+D.days_count+' 天共 '+D.total+' 条</span>';
+    }
 
     document.getElementById('sub').textContent =
       '更新于 ' + D.generated + ' · 共 ' + D.total + ' 条 · 回看 ' + D.days_count + ' 天';
     document.getElementById('foot').textContent =
       'S 级展示 AI 政策解读与原文对照 · A/B 级展示快讯与原文摘要 · 本地离线单文件';
     document.getElementById('qClear').classList.toggle('show', !!state.q);
-    updateActiveToc();
   }
 
   function updateActiveToc(){
@@ -1467,12 +1913,63 @@ mark{
     setTheme(cur === 'dark' ? 'light' : 'dark');
   });
 
+  function onCalendarClick(e){
+    var dateBtn = e.target.closest('[data-cal-date]');
+    if(dateBtn){
+      var d = dateBtn.getAttribute('data-cal-date');
+      state.date = (state.date === d ? null : d);
+      if(state.date && window.innerWidth <= 1060){
+        state.calOpen = false;
+      }
+      render();
+      if(window.scrollY > 240){
+        window.scrollTo({top:0, behavior:'smooth'});
+      }
+      return;
+    }
+    var navBtn = e.target.closest('[data-cal-nav]');
+    if(navBtn && !navBtn.disabled){
+      var delta = parseInt(navBtn.getAttribute('data-cal-nav'), 10);
+      state.calMonth = shiftMonth(state.calMonth || todayStr.slice(0,7), delta);
+      renderCalendars(buildDayIndex());
+      return;
+    }
+    var actBtn = e.target.closest('[data-cal-action]');
+    if(actBtn){
+      var act = actBtn.getAttribute('data-cal-action');
+      if(act === 'all'){
+        state.date = null;
+        if(window.innerWidth <= 1060) state.calOpen = false;
+        render();
+      } else if(act === 'latest'){
+        var dates = Object.keys(buildDayIndex()).sort();
+        state.calMonth = dates.length ? dates[dates.length - 1].slice(0,7) : todayStr.slice(0,7);
+        renderCalendars(buildDayIndex());
+      }
+    }
+  }
+  document.getElementById('calSidebar').addEventListener('click', onCalendarClick);
+  document.getElementById('calDrawer').addEventListener('click', onCalendarClick);
+  document.getElementById('calToggleBtn').addEventListener('click', function(){
+    state.calOpen = !state.calOpen;
+    renderCalendars(buildDayIndex());
+  });
+
   document.getElementById('viewTabs').addEventListener('click', function(e){
     var btn = e.target.closest('[data-view]');
     if(!btn) return;
     var next = btn.getAttribute('data-view');
     if(next && next !== state.view){
       state.view = next;
+      var targetMap = buildDayIndex();
+      if(state.date && !targetMap[state.date]) state.date = null;
+      var tDates = Object.keys(targetMap).sort();
+      if(tDates.length){
+        var minM = tDates[0].slice(0,7), maxM = tDates[tDates.length - 1].slice(0,7);
+        if(!state.calMonth || state.calMonth < minM || state.calMonth > maxM){
+          state.calMonth = state.date ? state.date.slice(0,7) : maxM;
+        }
+      }
       try{ history.replaceState(null, '', '#' + next); }catch(err){}
       render();
     }
@@ -1530,7 +2027,13 @@ mark{
   });
 
   document.getElementById('resultBar').addEventListener('click', function(e){
+    if(e.target && e.target.id === 'clearDateBtn'){
+      state.date = null;
+      render();
+      return;
+    }
     if(e.target && e.target.id === 'resetBtn'){
+      state.date = null;
       if(state.view === 'stocks'){
         state.stockCode = 'ALL';
         state.stockCat = 'ALL';
@@ -1664,6 +2167,7 @@ def build(days: int = 30) -> Path:
         "total": len(rows),
         "days_count": days,
         "headline": store.get_latest_digest(conn),
+        "digests": store.digests_between(conn, cutoff, today.isoformat()),
         "days": out_days,
         "stocks": {
             "watchlist": [

@@ -130,3 +130,22 @@ class TestBuild:
         assert data["stocks"]["watchlist"][0]["code"] == "600519"
         assert len(data["stocks"]["items"]) == 2
         assert data["stocks"]["items"][0]["is_important"] is True or data["stocks"]["items"][1]["is_important"] is True
+
+    def test_digests_by_date_and_calendar_markup(self, tmp_db_path, tmp_path, monkeypatch):
+        conn = store.connect()
+        d1, d2 = _days_ago(2), _days_ago(1)
+        seed(conn, title="旧政策", day=d1)
+        seed(conn, title="新政策", day=d2)
+        store.save_digest(conn, d1, "fp1", json.dumps(
+            {"headline": "昨天前判断", "why": "理由1"}, ensure_ascii=False))
+        store.save_digest(conn, d2, "fp2", json.dumps(
+            {"headline": "昨天判断", "why": "理由2"}, ensure_ascii=False))
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+
+        html = site.build(days=30).read_text(encoding="utf-8")
+        data = extract_data(html)
+        assert data["headline"]["headline"] == "昨天判断"
+        assert data["digests"][d1]["headline"] == "昨天前判断"
+        assert data["digests"][d2]["headline"] == "昨天判断"
+        for marker in ('id="calSidebar"', 'id="calDrawer"', 'id="calToggleBtn"'):
+            assert marker in html
