@@ -1,9 +1,8 @@
 name: Daily Policy Radar
 
 on:
-  schedule:
-    # UTC 10:00 = 北京时间 18:00 每天定时执行
-    - cron: '0 10 * * *'
+  # 定时触发已交由外部 cron-job.org 每天北京时间 18:00 调用 workflow_dispatch 执行，
+  # 移除 GitHub 自带 schedule 以避免排队延迟与重复推送。
   workflow_dispatch:
     inputs:
       notify:
