@@ -37,6 +37,22 @@ class TestFormatting:
         assert enriched["delta_display"] == "-10 个基点"
         assert enriched["secondary_text"] == "绝对值：20.00 万亿元"
 
+    def test_enrich_indicator_updated_date_priority_and_fallback(self):
+        with_rel = indicators.enrich_indicator({
+            "latest_release_date": "2026-12-21T09:00:00",
+            "latest_created_at": "2026-12-22 02:30:00",
+        })
+        assert with_rel["updated_date"] == "2026-12-21"
+
+        fallback_created = indicators.enrich_indicator({
+            "latest_release_date": "",
+            "latest_created_at": "2026-12-22 02:30:00",
+        })
+        assert fallback_created["updated_date"] == "2026-12-22"
+
+        empty = indicators.enrich_indicator({})
+        assert empty["updated_date"] == ""
+
 
 class TestStoreAndCalendar:
     def test_store_crud_secondary_and_offline_snapshot(self, tmp_db_path):

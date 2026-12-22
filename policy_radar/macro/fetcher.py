@@ -171,7 +171,6 @@ def _fetch_industrial_production() -> FetchResult:
         date_col_idx=0,
         value_col_idx=1,
         date_normalizer=_normalize_year_month,
-        release_col_idx=3,
     )
 
 

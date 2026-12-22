@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 import httpx
 
 from . import config, store
-from .grade import cap as grade_items, grade_with_llm
+from .grade import cap as grade_items, grade_with_llm_meta
 from .sources import SOURCES
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -151,6 +151,7 @@ def render(conn, results: list[dict], days: int, graded: list, briefs: dict,
     s_items = [(i, g) for i, g in graded if g == "S"]
     a_items = [(i, g) for i, g in graded if g == "A"]
     b_items = [(i, g) for i, g in graded if g == "B"]
+    visible = len(s_items) + len(a_items) + len(b_items)
 
     out: list[str] = [f"# {run_date} 政策纪要", ""]
     if headline.get("headline"):
@@ -158,11 +159,16 @@ def render(conn, results: list[dict], days: int, graded: list, briefs: dict,
         if headline.get("why"):
             out += [f"*{headline['why']}*", ""]
 
-    out += [f"窗口 {days} 天 · 共 {len(graded)} 条（S {len(s_items)} / A {len(a_items)}"
+    out += [f"窗口 {days} 天 · 共 {visible} 条（S {len(s_items)} / A {len(a_items)}"
             f" / B {len(b_items)}）· 本次新增 {total_new} 条", ""]
 
     if not graded:
         out += ["_本次窗口内没有抓到任何条目。_", ""]
+        out += _health_block(results, anomalies)
+        return _join(out)
+
+    if visible == 0:
+        out += ["_本次窗口内没有达到关注标准的政策条目。_", ""]
         out += _health_block(results, anomalies)
         return _join(out)
 
@@ -218,19 +224,30 @@ def main() -> int:
         ok, attach_only, short, failed = fetch_bodies(conn, pending, quiet=True)
         print(f"  正文 {ok} / 仅附件 {attach_only} / 过短 {short} / 失败 {failed}")
 
-    # 分级：有模型配置时由大模型结合「是否官方政策 + 影响强度」判定
+    # 分级：有模型配置时由大模型结合「是否关注政策 + 影响强度」判定，并保存赛道与一句话理由
     from . import interpret
     cfg = None if args.no_llm else interpret.load_llm_config()
     rows = store.items_between(conn, cutoff, today.isoformat())
     if cfg and cfg.get("key"):
-        graded = grade_with_llm(rows, cfg, only_ungraded=True)
+        graded_meta = grade_with_llm_meta(rows, cfg, only_ungraded=True)
+        for it, g, meta in graded_meta:
+            store.set_grade(
+                conn,
+                it["id"],
+                g,
+                topic=meta.get("topic", ""),
+                reason=meta.get("reason", ""),
+            )
+        graded = [(it, g) for it, g, _m in graded_meta]
     else:
         graded = grade_items(rows)
-    for it, g in graded:
-        store.set_grade(conn, it["id"], g)
+        for it, g in graded:
+            store.set_grade(conn, it["id"], g)
     n_s = sum(1 for _i, g in graded if g == "S")
-    print(f"\n分级：S {n_s} / A {sum(1 for _i, g in graded if g == 'A')} "
-          f"/ B {sum(1 for _i, g in graded if g == 'B')}")
+    n_a = sum(1 for _i, g in graded if g == "A")
+    n_b = sum(1 for _i, g in graded if g == "B")
+    n_d = sum(1 for _i, g in graded if g == "D")
+    print(f"\n分级：S {n_s} / A {n_a} / B {n_b} / 丢弃 {n_d}")
 
     # S 级短快讯按需反查政府网官方原文
     short_s = [it for it, g in graded

@@ -785,10 +785,36 @@ button,input,select{font-family:inherit}
   white-space:nowrap;
 }
 .macro-period{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 8px;
   font-size:12.5px;
   color:var(--muted-soft);
-  margin-top:5px;
+  margin-top:6px;
   font-variant-numeric:tabular-nums;
+}
+.macro-period-sep{
+  color:var(--border-strong);
+}
+.macro-upd{
+  white-space:nowrap;
+}
+.macro-fresh-pill{
+  background:#ECFDF5;
+  color:#047857;
+  border:1px solid #A7F3D0;
+  font-size:11px;
+  font-weight:650;
+  padding:1px 6px;
+  border-radius:999px;
+  line-height:1.4;
+  white-space:nowrap;
+}
+[data-theme="dark"] .macro-fresh-pill{
+  background:rgba(16,185,129,.16);
+  color:#6EE7B7;
+  border-color:rgba(16,185,129,.35);
 }
 .macro-val-box{
   text-align:right;
@@ -1375,6 +1401,52 @@ button,input,select{font-family:inherit}
 .b-S{background:var(--s-bg);color:var(--s-fg);border-color:var(--s-border)}
 .b-A{background:var(--a-bg);color:var(--a-fg);border-color:var(--a-border)}
 .b-B{background:var(--b-bg);color:var(--b-fg);border-color:var(--b-border)}
+.topic-pill{
+  display:inline-flex;
+  align-items:center;
+  font-size:11px;
+  font-weight:650;
+  line-height:1;
+  padding:4px 7px;
+  border-radius:6px;
+  margin-right:8px;
+  vertical-align:1px;
+  color:var(--link);
+  background:rgba(30,58,138,.08);
+  border:1px solid rgba(30,58,138,.20);
+  white-space:nowrap;
+}
+[data-theme="dark"] .topic-pill{
+  color:#93C5FD;
+  background:rgba(147,197,253,.14);
+  border-color:rgba(147,197,253,.28);
+}
+.grade-reason{
+  margin:8px 0 2px;
+  padding:6px 10px;
+  font-size:13px;
+  line-height:1.55;
+  color:var(--text-body);
+  background:var(--surface-subtle);
+  border-left:2px solid var(--border-strong);
+  border-radius:0 6px 6px 0;
+}
+.grade-reason-label{
+  font-weight:700;
+  color:var(--muted);
+  margin-right:2px;
+}
+.card.grade-B .grade-reason{
+  background:var(--surface);
+}
+.meta-tag{
+  font-size:11px;
+  padding:1px 6px;
+  border-radius:4px;
+  color:var(--muted);
+  background:var(--surface-subtle);
+  border:1px solid var(--border);
+}
 
 details.card summary{
   cursor:pointer;
@@ -2465,8 +2537,13 @@ mark{
                   '<span class="macro-group-title">'+esc(cat)+'篇</span>'+
                   '<span class="day-rule" aria-hidden="true"></span>'+
                   '<span class="day-meta">'+list.length+' 项</span></div>';
+          var macroGenDate = String(macroData.generated_at || D.generated || '').slice(0, 10);
           list.forEach(function(it){
             var cColor = it.category_color || '#3b82f6';
+            var updDate = it.updated_date || String(it.latest_release_date || '').slice(0, 10) || String(it.latest_created_at || '').slice(0, 10);
+            var isFresh = !!(updDate && macroGenDate && updDate === macroGenDate);
+            var updHtml = '<span class="macro-upd">更新日期：' + esc(updDate || '—') + '</span>' +
+                          (isFresh ? '<span class="macro-fresh-pill">今日更新</span>' : '');
             var dDir = it.delta_dir || 'flat';
             var deltaHtml = it.delta_display
               ? '<div class="macro-delta '+esc(dDir)+'">'+esc(it.delta_arrow)+' '+esc(it.delta_display)+' 较上期</div>'
@@ -2484,7 +2561,11 @@ mark{
                     '<div class="macro-head-left">'+
                     '<div class="macro-title-row"><h3>'+highlight(it.name, qRaw)+'</h3>'+
                     '<span class="macro-cat-pill" style="background:'+esc(cColor)+'1A;color:'+esc(cColor)+';border:1px solid '+esc(cColor)+'40">'+esc(it.category)+'</span></div>'+
-                    '<div class="macro-period">数据期：'+esc(it.latest_date||'—')+' · 频率：'+esc(it.frequency_zh||'')+'</div>'+
+                    '<div class="macro-period"><span>数据期：'+esc(it.latest_date||'—')+'</span>'+
+                    '<span class="macro-period-sep" aria-hidden="true">·</span>'+
+                    '<span>频率：'+esc(it.frequency_zh||'')+'</span>'+
+                    '<span class="macro-period-sep" aria-hidden="true">·</span>'+
+                    updHtml+'</div>'+
                     '</div>'+
                     '<div class="macro-val-box">'+
                     '<div class="macro-val">'+esc(it.latest_value_display||'—')+'<span class="macro-unit">'+esc(it.unit||'')+'</span></div>'+
@@ -2562,7 +2643,7 @@ mark{
         if(state.g !== 'ALL' && it.grade !== state.g) return false;
         if(state.src !== 'ALL' && it.source !== state.src) return false;
         if(!q) return true;
-        var hay = (it.title+' '+it.source+' '+(it.doc_no||'')+' '+(it.brief||'')+' '+(it.body||'')).toLowerCase();
+        var hay = (it.title+' '+it.source+' '+(it.topic||'')+' '+(it.reason||'')+' '+(it.doc_no||'')+' '+(it.brief||'')+' '+(it.body||'')).toLowerCase();
         return hay.indexOf(q) >= 0;
       });
       if(!items.length) return;
@@ -2579,10 +2660,20 @@ mark{
       items.forEach(function(it){
         var cls = 'card grade-' + esc(it.grade);
         var badge = '<span class="badge b-'+esc(it.grade)+'">'+esc(it.grade)+' 级</span>';
+        var topicBadge = (it.topic && it.topic !== '其他')
+          ? '<span class="topic-pill">'+esc(it.topic)+'</span>'
+          : '';
+        var reasonHtml = (it.grade !== 'S' && it.reason)
+          ? '<div class="grade-reason"><span class="grade-reason-label">摘要：</span>'+highlight(it.reason, qRaw)+'</div>'
+          : '';
+        var tagChip = it.source_tags
+          ? '<span class="meta-tag">'+esc(String(it.source_tags).split(',').join(' · '))+'</span>'
+          : '';
         var url = esc(it.url);
         var meta = '<div class="meta">'+
                    '<span>'+esc(it.published_at||'')+'</span>'+
                    '<span class="meta-src">'+esc(it.source)+'</span>'+
+                   tagChip+
                    (it.doc_no ? '<span class="meta-doc">'+esc(it.doc_no)+'</span>' : '')+
                    '<a class="src" href="'+url+'" target="_blank" rel="noopener">打开原文 '+ICON_EXT+'</a>'+
                    '</div>';
@@ -2593,7 +2684,7 @@ mark{
             ? '<details class="raw"><summary>'+ICON_DOC+' 查看原文（'+raw.length+' 字）</summary>'+
               '<div class="body">'+paras(raw, qRaw)+'</div></details>'
             : '';
-          html += '<details class="'+cls+'" open><summary><h3>'+badge+highlight(it.title, qRaw)+'</h3>'+ICON_CHEVRON+'</summary>'+
+          html += '<details class="'+cls+'" open><summary><h3>'+badge+topicBadge+highlight(it.title, qRaw)+'</h3>'+ICON_CHEVRON+'</summary>'+
                   '<div class="section-bar">'+
                   '<span class="kind kind-ai">'+ICON_SPARK+' AI 政策解读</span>'+
                   '<button type="button" class="copy-btn" data-copy="'+esc(it.id)+'">'+ICON_COPY+'<span>复制解读</span></button>'+
@@ -2603,7 +2694,8 @@ mark{
         } else {
           var label = it.trust === 'media' ? '媒体快讯' : '官方原文';
           var bodyHtml = bodyBlock(it, qRaw);
-          html += '<article class="'+cls+'"><h3>'+badge+highlight(it.title, qRaw)+'</h3>'+
+          html += '<article class="'+cls+'"><h3>'+badge+topicBadge+highlight(it.title, qRaw)+'</h3>'+
+                  reasonHtml+
                   (bodyHtml ? '<div class="section-bar"><span class="kind">'+label+'</span></div>' + bodyHtml : '')+
                   meta+'</article>';
         }
@@ -2988,7 +3080,12 @@ def build(days: int = 30) -> Path:
     briefs = store.briefs_for(conn, BRIEF_VERSION)
 
     buckets: dict[str, list] = {}
+    visible_count = 0
     for r in rows:
+        grade_val = r["grade"] or "B"
+        if grade_val == "D":
+            continue
+        visible_count += 1
         key = (r["published_at"] or "")[:10] or "未知"
         body = (r["body"] or "").strip()
         if len(body) > 4000:
@@ -3000,10 +3097,14 @@ def build(days: int = 30) -> Path:
             "source": r["source_name"],
             "published_at": r["published_at"],
             "doc_no": r["doc_no"],
-            "grade": r["grade"] or "B",
+            "grade": grade_val,
             "trust": r["trust"] or "official",
+            "topic": (r["topic"] or "").strip(),
+            "reason": (r["grade_reason"] or "").strip(),
+            "source_tags": (r["source_tags"] or "").strip(),
+            "importance": int(r["importance"] or 0),
             "body": body,
-            "brief": briefs.get(r["id"], "") if (r["grade"] or "") == "S" else "",
+            "brief": briefs.get(r["id"], "") if grade_val == "S" else "",
         })
 
     out_days = []
@@ -3029,7 +3130,7 @@ def build(days: int = 30) -> Path:
 
     data = {
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "total": len(rows),
+        "total": visible_count,
         "days_count": days,
         "headline": store.get_latest_digest(conn),
         "digests": store.digests_between(conn, cutoff, today.isoformat()),

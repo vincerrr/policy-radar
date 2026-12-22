@@ -296,6 +296,9 @@ def enrich_indicator(ind: dict[str, Any]) -> dict[str, Any]:
     enriched = dict(ind)
     enriched["frequency_zh"] = FREQUENCY_ZH.get(ind.get("frequency", ""), ind.get("frequency", ""))
     enriched["category_color"] = CATEGORY_COLORS.get(ind.get("category", ""), "#64748b")
+    rel_date = (ind.get("latest_release_date") or "").strip()[:10]
+    created_date = (ind.get("latest_created_at") or "").strip()[:10]
+    enriched["updated_date"] = rel_date or created_date
 
     latest_val = ind.get("latest_value")
     if latest_val is not None:

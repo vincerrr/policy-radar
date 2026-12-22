@@ -34,6 +34,8 @@ class Link:
     published_at: str | None = None
     doc_no: str | None = None
     trust: str = "official"  # official | media —— 媒体只当"发现器"，不当证据
+    source_tags: str = ""    # 逗号分隔的原生标签/频道
+    importance: int = 0      # 媒体重要度（见闻 score 1-3；新浪焦点/红字为 2，其余 1）
     _full: str = field(default="", repr=False)  # 媒体快讯全文，仅用于判重
 
 
@@ -276,25 +278,39 @@ SINA_API = "https://zhibo.sina.com.cn/api/zhibo/feed"
 # 媒体快讯里"政策"的判据：机构词 + 动作词，两个都要命中，且只看开头一段
 ORG_WORDS = ("国务院", "国常会", "部委", "央行", "人民银行", "证监会", "财政部",
              "发改委", "工信部", "商务部", "税务总局", "金融监管总局", "住建部",
-             "市场监管总局", "外汇局", "统计局", "政治局", "中央经济工作会议",
-             "全国人大常委会", "中办", "国办")
+             "市场监管总局", "外汇局", "统计局", "能源局", "医保局", "药监局",
+             "网信办", "数据局", "政治局", "中央经济工作会议", "全国人大常委会",
+             "中办", "国办")
 ACT_WORDS = ("印发", "发布", "出台", "公布", "通知", "决定", "公告", "批复",
-             "答记者问", "降准", "降息", "关税", "补贴", "试点", "征求意见")
+             "答记者问", "降准", "降息", "下调", "上调", "调整", "实施",
+             "关税", "征税", "补贴", "试点", "管制", "清单", "征求意见")
+
+# 海外重大宏观/贸易关税政策（优先于 FOREIGN 过滤放行）
+OVERSEAS_MACRO_ORGS = ("美联储", "鲍威尔", "FOMC", "美国商务部", "美国贸易代表",
+                       "美国财政部", "白宫", "特朗普", "欧洲央行", "日本央行")
+OVERSEAS_POLICY_WORDS = ("利率", "降息", "加息", "缩表", "点阵图", "关税",
+                         "出口管制", "实体清单", "制裁", "反制", "贸易协定",
+                         "301", "芯片禁令", "半导体")
 
 # 媒体流里最常见的噪音：公司公告、行情速览、日历条目、外事会见、境外消息
 NEG_WORDS = ("公告，", "收到中国证监会", "指数", "涨停", "跌停", "收评", "午评",
              "盘前", "盘后", "中期选举", "PMI终值", "股价", "①", "②", "③",
-             "会见", "会谈", "签署", "出席", "致辞", "峰会", "座谈")
+             "会见", "会谈", "签署", "出席", "致辞", "峰会", "座谈",
+             "期货：", "证券：", "研报", "高新技术企业", "全资子公司",
+             "控股股东", "彩票销售", "休市安排", "典型案例", "委员长会议")
 FOREIGN = ("美国", "日本", "欧盟", "巴西", "印度", "英国", "德国", "法国",
            "俄罗斯", "韩国", "澳大利亚")
 LEAD_CHARS = 160
 
 
 def is_policy_flash(text: str) -> bool:
-    """媒体快讯是否属于国内政策动态：机构词 + 动作词，且排除常见噪音。"""
+    """媒体快讯是否属于关注政策动态：国内机构+动作，或海外重大宏观/关税贸易政策。"""
     lead = text[:LEAD_CHARS]
     if any(w in lead for w in NEG_WORDS):
         return False
+    if (any(w in lead for w in OVERSEAS_MACRO_ORGS)
+            and any(w in lead for w in OVERSEAS_POLICY_WORDS)):
+        return True
     if any(lead.startswith(w) for w in FOREIGN):
         return False
     return (any(w in lead for w in ORG_WORDS)
@@ -306,6 +322,27 @@ def is_repeat_title(title: str, accepted: list[Link], threshold: float = 0.9) ->
         if difflib.SequenceMatcher(None, title, prev.title).ratio() > threshold:
             return True
     return False
+
+
+WSCN_CHANNEL_LABELS = {
+    "a-stock-channel": "A股",
+    "hk-stock-channel": "港股",
+    "us-stock-channel": "美股",
+    "bond-channel": "债市",
+    "forex-channel": "外汇",
+    "commodity-channel": "商品",
+    "oil-channel": "原油",
+    "gold-channel": "黄金",
+}
+
+SINA_KEEP_TAGS = frozenset({"宏观", "央行", "行业"})
+SINA_NOISE_TAGS = frozenset({"公司", "观点", "市场", "数据"})
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _strip_html(text: str) -> str:
+    return clean(_HTML_TAG_RE.sub(" ", text or ""))
 
 
 class WscnLive(Source):
@@ -369,21 +406,40 @@ class WscnLive(Source):
                 if item_id in seen:
                     continue
                 seen.add(item_id)
+                if it.get("is_calendar"):
+                    continue
                 body = clean(it.get("content_text") or it.get("content") or "")
-                if len(body) < 12 or not self._is_policy(body):
+                raw_title = clean(it.get("title") or "")
+                if len(body) < 12 and len(raw_title) < 6:
                     continue
-                if self._is_repeat(body, out):
+                if not self._is_policy(f"{raw_title} {body}" if raw_title else body):
                     continue
+                title = raw_title if len(raw_title) >= 4 else self._title(body)
+                if is_repeat_title(title, out):
+                    continue
+                more = _strip_html(it.get("content_more") or "")
+                full_body = f"{body}\n{more}" if (more and more not in body) else body
+                ch_labels: list[str] = []
+                for ch in it.get("channels") or []:
+                    lbl = WSCN_CHANNEL_LABELS.get(ch)
+                    if lbl and lbl not in ch_labels:
+                        ch_labels.append(lbl)
+                try:
+                    score_val = int(it.get("score") or 0)
+                except (TypeError, ValueError):
+                    score_val = 0
                 ts = int(it.get("display_time") or 0)
                 link = Link(
                     source_id=self.id, group=self.group,
-                    title=self._title(body),
+                    title=title,
                     url=it.get("uri") or f"https://wallstreetcn.com/livenews/{item_id}",
                     published_at=(datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
                                   if ts else None),
                     trust="media",
+                    source_tags=",".join(ch_labels[:3]),
+                    importance=score_val,
                 )
-                link._full = body  # 用于判重
+                link._full = full_body  # 用于判重与 LLM 上下文
                 out.append(link)
         return out
 
@@ -455,6 +511,25 @@ class SinaLive(Source):
                 if item_id in seen:
                     continue
                 seen.add(item_id)
+                tag_names = [
+                    clean(t.get("name"))
+                    for t in (it.get("tag") or [])
+                    if isinstance(t, dict) and clean(t.get("name"))
+                ]
+                tag_set = set(tag_names)
+                if tag_names and (tag_set & SINA_NOISE_TAGS) and not (tag_set & SINA_KEEP_TAGS):
+                    continue
+                ext_obj: dict = {}
+                raw_ext = it.get("ext")
+                if isinstance(raw_ext, str) and raw_ext.strip():
+                    try:
+                        parsed_ext = json.loads(raw_ext)
+                        if isinstance(parsed_ext, dict):
+                            ext_obj = parsed_ext
+                    except (ValueError, TypeError):
+                        ext_obj = {}
+                if ext_obj.get("needCalender"):
+                    continue
                 body = clean(it.get("rich_text") or "")
                 if len(body) < 12 or not is_policy_flash(body):
                     continue
@@ -463,10 +538,21 @@ class SinaLive(Source):
                     continue
                 ct = (it.get("create_time") or "").strip()
                 pub = ct[:10] if len(ct) >= 10 and ct[4] == "-" else None
-                url = (it.get("docurl") or "").strip() or f"https://finance.sina.com.cn/7x24/?id={item_id}"
+                url = (
+                    (it.get("docurl") or "").strip()
+                    or str(ext_obj.get("docurl") or "").strip()
+                    or f"https://finance.sina.com.cn/7x24/?id={item_id}"
+                )
+                try:
+                    item_type = int(it.get("type") or 0)
+                except (TypeError, ValueError):
+                    item_type = 0
+                importance = 2 if ("焦点" in tag_set or item_type == 1) else 1
                 link = Link(
                     source_id=self.id, group=self.group,
                     title=title, url=url, published_at=pub, trust="media",
+                    source_tags=",".join(tag_names[:4]),
+                    importance=importance,
                 )
                 link._full = body
                 out.append(link)

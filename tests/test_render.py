@@ -66,6 +66,22 @@ class TestRender:
         md = render(None, [result()], 7, graded, {}, None)
         assert "<details>" in md and "</details>" in md
 
+    def test_d_items_hidden_from_brief_and_count(self):
+        graded = [
+            (row(1, "保留政策", "A"), "A"),
+            (row(2, "噪音快讯", "D"), "D"),
+        ]
+        md = render(None, [result()], 7, graded, {}, None)
+        assert "保留政策" in md
+        assert "噪音快讯" not in md
+        assert "共 1 条（S 0 / A 1 / B 0）" in md
+
+    def test_all_d_items_message(self):
+        graded = [(row(1, "噪音快讯", "D"), "D")]
+        md = render(None, [result()], 7, graded, {}, None)
+        assert "没有达到关注标准" in md
+        assert "噪音快讯" not in md
+
     def test_anomaly_expands_health_table(self):
         graded = [(row(1, "标题", "A"), "A")]
         md = render(None, [result("error", "财政部", note="超时", latest=None)], 7, graded, {}, None)

@@ -199,6 +199,23 @@ class TestWscnLive:
             1, "巴西财政部长表示，不考虑调整现有财政政策框架。")])
         assert got == []
 
+    def test_keeps_overseas_macro_and_tariff(self):
+        got = self._parse([
+            wscn_item(1, "美联储宣布维持联邦基金利率目标区间不变，鲍威尔称降息需看通胀数据。"),
+            wscn_item(2, "美国商务部宣布将多家中国企业列入半导体出口管制实体清单。"),
+            wscn_item(3, "特朗普表示将对进口商品加征新一轮关税。"),
+        ])
+        assert len(got) == 3
+
+    def test_drops_broker_lottery_holiday_and_hightech_noise(self):
+        got = self._parse([
+            wscn_item(1, "光大期货：黄金聚焦通胀数据验证，美联储利率预期扰动市场。"),
+            wscn_item(2, "财政部公布2026年11月份全国彩票销售情况。"),
+            wscn_item(3, "永冠新材公告称全资子公司通过高新技术企业认定，获税务总局备案。"),
+            wscn_item(4, "国务院办公厅发布关于2027年部分节假日休市安排的通知。"),
+        ])
+        assert got == []
+
     def test_drops_market_chatter(self):
         got = self._parse([wscn_item(
             1, "科创50指数半日涨0.85%，半导体芯片股集体反弹，政策预期升温。")])
@@ -226,6 +243,22 @@ class TestWscnLive:
         got = self._parse([wscn_item(1, body)])
         assert len(got[0].title) > 42
         assert got[0].title.endswith("明确各项要求")
+
+    def test_prefers_native_title_merges_more_and_skips_calendar(self):
+        cal_item = wscn_item(1, "美联储公布利率决议，维持联邦基金利率不变。")
+        cal_item["is_calendar"] = True
+        rich_item = wscn_item(2, "国家发改委印发算力基础设施建设行动方案，明确阶段性目标。")
+        rich_item["title"] = "发改委印发算力行动方案"
+        rich_item["content_more"] = "<p>补充细则：2027年智算规模再提升。</p>"
+        rich_item["score"] = 2
+        rich_item["channels"] = ["global-channel", "a-stock-channel", "bond-channel"]
+
+        got = self._parse([cal_item, rich_item])
+        assert len(got) == 1
+        assert got[0].title == "发改委印发算力行动方案"
+        assert "补充细则：2027年智算规模再提升。" in got[0]._full
+        assert got[0].source_tags == "A股,债市"
+        assert got[0].importance == 2
 
 
 class TestSinaLive:
@@ -259,3 +292,26 @@ class TestSinaLive:
         items = SinaLive().parse_pages([payload])
         assert len(items) == 1
         assert items[0].url == "https://finance.sina.com.cn/7x24/?id=99"
+
+    def test_filters_noise_tags_and_keeps_macro_tags(self):
+        payload = json.dumps({
+            "result": {"data": {"feed": {"list": [
+                {"id": 1, "create_time": "2026-12-22 10:00:00",
+                 "rich_text": "【华泰证券：储能及电网设备需求增长空间有望打开】发改委政策推动。",
+                 "tag": [{"name": "观点"}, {"name": "市场"}], "docurl": ""},
+                {"id": 2, "create_time": "2026-12-22 10:01:00",
+                 "rich_text": "美联储公布利率决议，维持利率不变。",
+                 "tag": [{"name": "宏观"}], "ext": '{"needCalender": true}', "docurl": ""},
+                {"id": 3, "create_time": "2026-12-22 10:02:00",
+                 "rich_text": "【央行下调再贷款利率】中国人民银行决定下调支农支小再贷款利率0.25个百分点。",
+                 "tag": [{"name": "央行"}, {"name": "焦点"}, {"name": "市场"}],
+                 "ext": '{"docurl": "https://finance.sina.com.cn/roll/doc-3.shtml"}',
+                 "docurl": ""},
+            ]}}}
+        }, ensure_ascii=False)
+        items = SinaLive().parse_pages([payload])
+        assert len(items) == 1
+        assert items[0].title == "央行下调再贷款利率"
+        assert items[0].source_tags == "央行,焦点,市场"
+        assert items[0].importance == 2
+        assert items[0].url == "https://finance.sina.com.cn/roll/doc-3.shtml"

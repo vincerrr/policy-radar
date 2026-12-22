@@ -175,5 +175,45 @@ class TestBuild:
         data = extract_data(html)
         cpi_item = next(x for x in data["macro"]["indicators"] if x["slug"] == "cpi")
         assert cpi_item["latest_value"] == 0.5
+        assert cpi_item["updated_date"] == _days_ago(1)
         assert "macro-card" in html
         assert "buildMacroChartSvg" in html
+        assert "更新日期：" in html
+        assert "macro-fresh-pill" in html
+
+    def test_d_grade_items_excluded_from_site(self, tmp_db_path, tmp_path, monkeypatch):
+        conn = store.connect()
+        d1 = _days_ago(1)
+        seed(conn, title="保留的政策A", grade="A", day=d1)
+        seed(conn, title="被丢弃的噪音D", grade="D", day=d1)
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+
+        html = site.build(days=30).read_text(encoding="utf-8")
+        data = extract_data(html)
+        assert data["total"] == 1
+        titles = [it["title"] for day in data["days"] for it in day["items"]]
+        assert titles == ["保留的政策A"]
+        assert "被丢弃的噪音D" not in html
+
+    def test_exports_topic_reason_and_source_tags(self, tmp_db_path, tmp_path, monkeypatch):
+        conn = store.connect()
+        d1 = _days_ago(1)
+        seed(conn, title="工信部算力政策", grade="A", day=d1)
+        row = conn.execute("select id from news_items").fetchone()
+        conn.execute(
+            "update news_items set topic=?, grade_reason=?, source_tags=?, importance=? where id=?",
+            ("AI/算力/半导体", "明确智算中心建设目标，利好算力产业链", "宏观,焦点", 2, row["id"]),
+        )
+        conn.commit()
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+
+        html = site.build(days=30).read_text(encoding="utf-8")
+        data = extract_data(html)
+        it = data["days"][0]["items"][0]
+        assert it["topic"] == "AI/算力/半导体"
+        assert it["reason"] == "明确智算中心建设目标，利好算力产业链"
+        assert it["source_tags"] == "宏观,焦点"
+        assert it["importance"] == 2
+        assert "topic-pill" in html
+        assert "grade-reason" in html
+        assert "摘要：" in html

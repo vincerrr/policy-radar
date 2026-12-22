@@ -2,8 +2,9 @@
 """分级规则与 S 级上限。"""
 from __future__ import annotations
 
-from policy_radar import interpret
-from policy_radar.grade import MAX_S, cap, grade, grade_with_llm
+from policy_radar import interpret, store
+from policy_radar.grade import MAX_S, cap, grade, grade_with_llm, grade_with_llm_meta
+from policy_radar.sources import Link
 
 
 def item(source_id: str, title: str, published: str = "2026-10-22", **kw):
@@ -85,39 +86,100 @@ class TestCap:
 
 
 class TestGradeWithLLM:
-    def test_media_can_be_s_and_non_policy_is_b(self, monkeypatch):
+    def test_maps_s_a_b_d_grades(self, monkeypatch):
         items = [
-            item("wscn_live", "国务院印发《关于推动经济持续回升的若干意见》", id=1),
-            item("wscn_live", "某券商首席称明年降准可期", id=2),
-            item("wscn_live", "商务部发布行业标准公告", id=3),
+            item("wscn_live", "央行宣布降准0.5个百分点", id=1),
+            item("wscn_live", "工信部印发算力基础设施专项政策", id=2),
+            item("wscn_live", "发改委就新能源试点答记者问", id=3),
+            item("wscn_live", "市场监管总局公布燃气安全典型案例", id=4),
+            item("wscn_live", "某券商首席称明年降准可期", id=5),
         ]
         fake_resp = (
             '{"items": ['
-            '{"id": 1, "is_official_policy": true, "impact": 5, "reason": "国务院重大政策"},'
-            '{"id": 2, "is_official_policy": false, "impact": 4, "reason": "机构观点"},'
-            '{"id": 3, "is_official_policy": true, "impact": 3, "reason": "一般标准"}'
+            '{"id": 1, "is_relevant_policy": true, "impact": 5, "topic": "宏观货币", "reason": "全面降准"},'
+            '{"id": 2, "is_relevant_policy": true, "impact": 4, "topic": "AI/算力/半导体", "reason": "专项政策"},'
+            '{"id": 3, "is_relevant_policy": true, "impact": 3, "topic": "新能源/电力", "reason": "答记者问"},'
+            '{"id": 4, "is_relevant_policy": true, "impact": 2, "topic": "其他", "reason": "执法案例"},'
+            '{"id": 5, "is_relevant_policy": false, "impact": 4, "topic": "宏观货币", "reason": "机构观点"}'
             ']}'
         )
         monkeypatch.setattr(interpret, "call_llm", lambda *a, **kw: (fake_resp, {}))
 
         graded = dict((it["id"], g) for it, g in grade_with_llm(items, {"key": "k"}))
-        assert graded == {1: "S", 2: "B", 3: "A"}
+        assert graded == {1: "S", 2: "A", 3: "B", 4: "D", 5: "D"}
+
+    def test_allows_zero_s_when_max_impact_is_4(self, monkeypatch):
+        items = [
+            item("wscn_live", "部委发布消费以旧换新配套方案", id=1),
+            item("wscn_live", "医保局调整部分药品支付标准", id=2),
+        ]
+        fake_resp = (
+            '{"items": ['
+            '{"id": 1, "is_relevant_policy": true, "impact": 4},'
+            '{"id": 2, "is_relevant_policy": true, "impact": 3}'
+            ']}'
+        )
+        monkeypatch.setattr(interpret, "call_llm", lambda *a, **kw: (fake_resp, {}))
+
+        graded = dict((it["id"], g) for it, g in grade_with_llm(items, {"key": "k"}))
+        assert graded == {1: "A", 2: "B"}
+        assert "S" not in graded.values()
+
+    def test_only_ungraded_skips_dropped_d_items(self, monkeypatch):
+        items = [
+            item("wscn_live", "已丢弃噪音", id=1, grade="D"),
+            item("wscn_live", "待评新政策", id=2, grade=None),
+        ]
+        seen_prompts = []
+
+        def fake_call(cfg, sys_prompt, user_prompt, **kw):
+            seen_prompts.append(user_prompt)
+            return '{"items": [{"id": 2, "is_relevant_policy": true, "impact": 4}]}', {}
+
+        monkeypatch.setattr(interpret, "call_llm", fake_call)
+        graded = dict((it["id"], g) for it, g in grade_with_llm(items, {"key": "k"}, only_ungraded=True))
+        assert graded == {1: "D", 2: "A"}
+        assert len(seen_prompts) == 1
+        assert "id=1" not in seen_prompts[0]
+        assert "id=2" in seen_prompts[0]
+
+    def test_batches_over_30_items(self, monkeypatch):
+        import json as _json
+        items = [item("wscn_live", f"政策{i}", id=i) for i in range(1, 36)]
+        calls = []
+
+        def fake_call(cfg, sys_prompt, user_prompt, **kw):
+            calls.append(user_prompt)
+            import re as _re
+            ids = [int(x) for x in _re.findall(r"- id=(\d+)", user_prompt)]
+            return _json.dumps({
+                "items": [{"id": x, "is_relevant_policy": True, "impact": 4} for x in ids]
+            }), {}
+
+        monkeypatch.setattr(interpret, "call_llm", fake_call)
+        graded = grade_with_llm(items, {"key": "k"})
+        assert len(calls) == 2
+        assert len(graded) == 35
+        assert all(g == "A" for _it, g in graded)
 
     def test_caps_s_by_impact_desc(self, monkeypatch):
         items = [item("wscn_live", f"政策{i}", id=i, published="2026-11-05") for i in range(1, 6)]
         fake_resp = (
             '{"items": ['
-            '{"id": 1, "is_official_policy": true, "impact": 4},'
-            '{"id": 2, "is_official_policy": true, "impact": 5},'
-            '{"id": 3, "is_official_policy": true, "impact": 4},'
-            '{"id": 4, "is_official_policy": true, "impact": 5},'
-            '{"id": 5, "is_official_policy": true, "impact": 5}'
+            '{"id": 1, "is_relevant_policy": true, "impact": 4},'
+            '{"id": 2, "is_relevant_policy": true, "impact": 5},'
+            '{"id": 3, "is_relevant_policy": true, "impact": 4},'
+            '{"id": 4, "is_relevant_policy": true, "impact": 5},'
+            '{"id": 5, "is_relevant_policy": true, "impact": 5},'
+            '{"id": 6, "is_relevant_policy": true, "impact": 5}'
             ']}'
         )
+        items.append(item("wscn_live", "政策6", id=6, published="2026-11-06"))
         monkeypatch.setattr(interpret, "call_llm", lambda *a, **kw: (fake_resp, {}))
 
         graded = dict((it["id"], g) for it, g in grade_with_llm(items, {"key": "k"}))
-        assert [k for k, v in graded.items() if v == "S"] == [2, 4, 5]
+        assert sum(1 for v in graded.values() if v == "S") == MAX_S
+        assert graded[6] == "S"
         assert graded[1] == "A" and graded[3] == "A"
 
     def test_fallback_on_llm_error(self, monkeypatch):
@@ -126,3 +188,33 @@ class TestGradeWithLLM:
                             lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
         graded = grade_with_llm(items, {"key": "k"})
         assert graded[0][1] == "A"
+
+    def test_grade_with_llm_meta_passes_hints_and_persists_topic_reason(self, conn, monkeypatch):
+        link = Link(
+            "sina_live", "媒体", "央行下调LPR利率", "https://example.com/lpr",
+            "2026-12-22", trust="media", source_tags="央行,焦点", importance=2,
+            _full="中国人民银行宣布下调LPR利率10个基点。",
+        )
+        store.upsert_news(conn, "新浪财经·7x24", [link])
+        row = conn.execute("select * from news_items").fetchone()
+        seen_prompts = []
+
+        def fake_call(cfg, sys_prompt, user_prompt, **kw):
+            seen_prompts.append(user_prompt)
+            return (
+                '{"items": [{"id": %d, "is_relevant_policy": true, "impact": 5,'
+                ' "topic": "宏观货币", "reason": "LPR下调10bp，直接降低实体融资成本"}]}' % row["id"],
+                {},
+            )
+
+        monkeypatch.setattr(interpret, "call_llm", fake_call)
+        res = grade_with_llm_meta([row], {"key": "k"})
+        assert "标签：央行,焦点" in seen_prompts[0]
+        assert "媒体重要度：2" in seen_prompts[0]
+        it, g, meta = res[0]
+        assert g == "S"
+        assert meta == {"topic": "宏观货币", "reason": "LPR下调10bp，直接降低实体融资成本"}
+        store.set_grade(conn, it["id"], g, topic=meta["topic"], reason=meta["reason"])
+        saved = store.get_item(conn, it["id"])
+        assert saved["topic"] == "宏观货币"
+        assert saved["grade_reason"] == "LPR下调10bp，直接降低实体融资成本"

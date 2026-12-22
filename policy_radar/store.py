@@ -37,6 +37,10 @@ create table if not exists news_items (
   attachments  text,
   grade        text,
   trust        text default 'official',   -- official | media
+  source_tags  text default '',
+  importance   integer default 0,
+  topic        text default '',
+  grade_reason text default '',
   first_seen   text not null,
   unique (source_id, url)
 );
@@ -125,7 +129,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("pragma table_info(news_items)")}
     for col, decl in (("body", "text"), ("body_fetched_at", "text"),
                       ("attachments", "text"), ("grade", "text"),
-                      ("trust", "text default 'official'")):
+                      ("trust", "text default 'official'"),
+                      ("source_tags", "text default ''"),
+                      ("importance", "integer default 0"),
+                      ("topic", "text default ''"),
+                      ("grade_reason", "text default ''")):
         if col not in cols:
             conn.execute(f"alter table news_items add column {col} {decl}")
 
@@ -185,8 +193,15 @@ def set_body(conn: sqlite3.Connection, item_id: int, body: str,
     conn.commit()
 
 
-def set_grade(conn: sqlite3.Connection, item_id: int, grade: str) -> None:
-    conn.execute("update news_items set grade = ? where id = ?", (grade, item_id))
+def set_grade(conn: sqlite3.Connection, item_id: int, grade: str,
+              topic: str | None = None, reason: str | None = None) -> None:
+    if topic is not None or reason is not None:
+        conn.execute(
+            "update news_items set grade = ?, topic = ?, grade_reason = ? where id = ?",
+            (grade, (topic or "").strip(), (reason or "").strip(), item_id),
+        )
+    else:
+        conn.execute("update news_items set grade = ? where id = ?", (grade, item_id))
     conn.commit()
 
 
@@ -292,9 +307,12 @@ def upsert_news(conn: sqlite3.Connection, source_name: str, links: list[Link]) -
         cur = conn.execute(
             "insert or ignore into news_items"
             "(source_id,source_name,group_name,url,title,published_at,doc_no,"
-            " trust,body,first_seen) values (?,?,?,?,?,?,?,?,?,?)",
+            " trust,source_tags,importance,body,first_seen) "
+            "values (?,?,?,?,?,?,?,?,?,?,?,?)",
             (link.source_id, source_name, link.group, link.url, link.title,
              link.published_at, link.doc_no, link.trust,
+             getattr(link, "source_tags", "") or "",
+             int(getattr(link, "importance", 0) or 0),
              link._full or None, now),
         )
         inserted += cur.rowcount

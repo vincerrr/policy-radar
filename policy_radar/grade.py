@@ -14,6 +14,8 @@ S_STRONG = ("意见", "决定", "规划", "纲要", "方案", "条例", "通知"
 A_DOC = ("令", "办法", "规定", "意见", "通知", "规则", "指引")
 PBC_STRONG = ("降准", "降息", "存款准备金", "政策利率", "LPR", "再贷款")
 MAX_S = 3
+VALID_GRADES = ("S", "A", "B", "D")
+BATCH_SIZE = 30
 
 
 def grade(item) -> str:
@@ -65,20 +67,39 @@ def cap(items: list) -> list[tuple[object, str]]:
     return [(it, g if (g != "S" or id(it) in keep) else "A") for it, g in graded]
 
 
-GRADE_SYSTEM = """你是中国宏观政策编辑，负责对采集到的政策快讯/文件进行分级。
+GRADE_SYSTEM = """你是专注 A 股与宏观资产配置的中国政策编辑，负责对采集到的快讯/文件进行相关性筛选与分级。
 
-请根据每条信息的「是否为官方政策」与「政策影响强度」打分：
-1. is_official_policy (bool)：是否为官方机构（国务院、部委、央行、监管机构、全国人大等）发布的实质性政策、法规、工具或政策表态。
-   - 排除：市场传闻、机构观点、个股/公司新闻、纯人事/礼节性会见、常规公开市场逆回购操作。
-2. impact (int, 1-5)：政策影响强度。
-   - 5：全国性重大宏观/制度变革，或降准、降息、重大财政工具等改变规则或价格中枢的政策；
-   - 4：重要部委出台的新规/方案/专项政策，具有跨行业或明显市场影响；
-   - 3：一般性部门政策、行业标准、局部或常规工作部署；
-   - 2：例行公告、答记者问、调研动态、局部执行结果；
-   - 1：非政策信息或纯程序性通知。
+【只关注以下 4 大方向】
+1. 宏观货币与财政：降准降息、LPR/政策利率、汇率/跨境资金、国债/专项债、财政补贴/以旧换新、化债、政治局会议/中央经济工作会议/国常会重大经济定调。
+2. 资本市场与金融监管：证监会/交易所/金融监管总局关于 IPO、并购重组、分红减持、险资/社保等中长期资金入市、量化/融券/衍生品监管等制度变化。
+3. 7 大重点产业政策（仅限国家级或风向标意义的实质性政策）：AI/算力/半导体、新能源/电力、医药、消费、地产、汽车、互联网。
+4. 海外重大宏观与贸易政策：美联储利率决议/缩表/政策转向、中美关税/出口管制/实体清单/反制、影响全球流动性或中国核心产业链的海外重大政策。
+
+【必须判为不相关 / 丢弃（is_relevant_policy=false 或 impact<=2）】
+- 个股/公司公告、项目备案、中标、高新技术企业认定、业绩预告、增减持
+- 券商/期货/机构研报、行情点评（如“XX证券：…”、“XX期货：…”）、纯股市盘面播报（如“美股休市…”）、市场传闻
+- 无实质政策动作的常规外交记者会
+- 省市级月度工业/社零/投资/CPI 等常规统计数据播报
+- 非上述 7 大重点赛道的细分规划或行业通告（如港口多式联运、农林水利、一般基建、物流等）
+- 执法典型案例、食品安全、燃气安全、电力违规通报、产品抽检
+- 彩票销售、节假日休市安排、人大委员长会议会期通告
+- 央行代理发行库/现金交取等内部操作细则、常规每日逆回购操作、纯人事任免、礼节性会见/调研/座谈
+
+【影响强度 impact (1-5)】
+- 5（仅此档进 S 级）：足以显著影响大盘、利率汇率中枢或重塑 7 大重点赛道整体景气度/估值逻辑的重大政策。宁缺毋滥，常规日子没有此类大事时绝不勉强给 5 分，允许 0 条 5 分。
+- 4（进 A 级）：关注范围内部委/央行/监管或一线城市实质性专项政策、重要征求意见稿、明确影响 7 大重点行业供需/补贴/监管预期的政策，或美联储/中美贸易重要动态。
+- 3（进 B 级）：关注范围内的次级政策动态、局部试点、答记者问、阶段性吹风或细分配套细则。
+- 2（丢弃 D 级）：边缘相关、例行/程序性公告或影响极小的地方消息。
+- 1（丢弃 D 级）：非政策噪音、个股新闻、机构观点、纯行情播报、地方数据播报或非关注行业动态。
+
+【topic 字段只能从以下短标签中选 1 个】
+宏观货币 / 财政政策 / 资本市场 / AI/算力/半导体 / 新能源/电力 / 医药 / 消费 / 地产 / 汽车 / 互联网 / 海外宏观/贸易 / 其他
+
+【reason 字段要求】
+用 15-35 字高度概括“政策核心动作 + 市场影响”，简洁客观，不要空话。
 
 只输出一个 JSON 对象，格式如下，不要 Markdown 代码块或额外解释：
-{"items": [{"id": 1, "is_official_policy": true, "impact": 4, "reason": "一句话理由"}]}"""
+{"items": [{"id": 1, "is_relevant_policy": true, "impact": 4, "topic": "新能源/电力", "reason": "一句话理由"}]}"""
 
 
 def _row_get(row, key: str, default=None):
@@ -106,66 +127,206 @@ def _apply_s_cap(graded: list[tuple[object, str]],
     return [(it, g if (g != "S" or id(it) in keep) else "A") for it, g in graded]
 
 
-def grade_with_llm(items: list, cfg: dict | None,
-                   only_ungraded: bool = False) -> list[tuple[object, str]]:
-    """用大模型结合「是否官方政策 + 影响强度」判定 S/A/B，失败时回退规则分级。"""
+def grade_with_llm_meta(items: list, cfg: dict | None,
+                        only_ungraded: bool = False) -> list[tuple[object, str, dict]]:
+    """用大模型判定 S/A/B/D，同时返回赛道 topic 与一句话理由 reason。"""
     if not items:
         return []
     if not cfg or not cfg.get("key"):
-        return cap(items)
+        return [(it, g, {}) for it, g in cap(items)]
 
-    targets = [it for it in items if not only_ungraded or not _row_get(it, "grade")]
-    scores: dict[int, tuple[bool, int]] = {}
+    targets = [it for it in items if not only_ungraded or _row_get(it, "grade") not in VALID_GRADES]
+    scores: dict[int, tuple[bool, int, dict]] = {}
+    batch_errors = 0
+    num_batches = 0
 
     if targets:
         from .interpret import call_llm, parse_json
 
-        lines = []
-        for it in targets:
-            iid = _row_get(it, "id")
-            title = (_row_get(it, "title") or "").strip()
-            pub = _row_get(it, "published_at") or "日期未知"
-            src = _row_get(it, "source_name") or _row_get(it, "source_id") or ""
-            body = (_row_get(it, "body") or "").strip()[:240].replace("\n", " ")
-            lines.append(f"- id={iid} | {pub} | {src} | 标题：{title} | 摘要：{body}")
+        for start in range(0, len(targets), BATCH_SIZE):
+            batch = targets[start:start + BATCH_SIZE]
+            num_batches += 1
+            lines = []
+            for it in batch:
+                iid = _row_get(it, "id")
+                title = (_row_get(it, "title") or "").strip()
+                pub = _row_get(it, "published_at") or "日期未知"
+                src = _row_get(it, "source_name") or _row_get(it, "source_id") or ""
+                body = (_row_get(it, "body") or "").strip()[:240].replace("\n", " ")
+                tags = (_row_get(it, "source_tags") or "").strip()
+                imp_hint = int(_row_get(it, "importance") or 0)
+                extra = ""
+                if tags:
+                    extra += f" | 标签：{tags}"
+                if imp_hint >= 2:
+                    extra += f" | 媒体重要度：{imp_hint}"
+                lines.append(f"- id={iid} | {pub} | {src}{extra} | 标题：{title} | 摘要：{body}")
 
-        user_prompt = "请对以下条目逐条评分：\n" + "\n".join(lines)
-        try:
-            content, _usage = call_llm(cfg, GRADE_SYSTEM, user_prompt,
-                                       timeout=90, max_tokens=1500)
-            parsed = parse_json(content)
-            for entry in parsed.get("items", []):
-                eid = entry.get("id")
-                if eid is None:
-                    continue
-                is_pol = bool(entry.get("is_official_policy"))
-                try:
-                    imp = int(entry.get("impact") or 0)
-                except (TypeError, ValueError):
-                    imp = 0
-                scores[int(eid)] = (is_pol, imp)
-        except Exception:  # noqa: BLE001
-            return cap(items)
+            user_prompt = "请对以下条目逐条评分：\n" + "\n".join(lines)
+            try:
+                content, _usage = call_llm(cfg, GRADE_SYSTEM, user_prompt,
+                                           timeout=90, max_tokens=2500)
+                parsed = parse_json(content)
+                for entry in parsed.get("items", []):
+                    eid = entry.get("id")
+                    if eid is None:
+                        continue
+                    raw_flag = (entry.get("is_relevant_policy")
+                                if "is_relevant_policy" in entry
+                                else entry.get("is_official_policy"))
+                    is_pol = bool(raw_flag)
+                    try:
+                        imp = int(entry.get("impact") or 0)
+                    except (TypeError, ValueError):
+                        imp = 0
+                    meta = {
+                        "topic": str(entry.get("topic") or "").strip(),
+                        "reason": str(entry.get("reason") or "").strip(),
+                    }
+                    scores[int(eid)] = (is_pol, imp, meta)
+            except Exception:  # noqa: BLE001
+                batch_errors += 1
 
-    graded: list[tuple[object, str]] = []
+        if num_batches > 0 and batch_errors == num_batches:
+            return [(it, g, {}) for it, g in cap(items)]
+
+    graded_pairs: list[tuple[object, str]] = []
+    meta_by_id: dict[int, dict] = {}
     impacts: dict[int, int] = {}
     for it in items:
         iid = _row_get(it, "id")
         existing = _row_get(it, "grade")
-        if only_ungraded and existing in ("S", "A", "B"):
-            graded.append((it, existing))
+        if only_ungraded and existing in VALID_GRADES:
+            graded_pairs.append((it, existing))
+            meta_by_id[iid] = {
+                "topic": str(_row_get(it, "topic") or "").strip(),
+                "reason": str(_row_get(it, "grade_reason") or "").strip(),
+            }
             continue
         if iid in scores:
-            is_pol, imp = scores[iid]
+            is_pol, imp, meta = scores[iid]
             impacts[iid] = imp
-            if is_pol and imp >= 4:
+            meta_by_id[iid] = meta
+            if is_pol and imp >= 5:
                 g = "S"
-            elif is_pol:
+            elif is_pol and imp == 4:
                 g = "A"
-            else:
+            elif is_pol and imp == 3:
                 g = "B"
-            graded.append((it, g))
+            else:
+                g = "D"
+            graded_pairs.append((it, g))
         else:
-            graded.append((it, grade(it)))
+            graded_pairs.append((it, grade(it)))
+            meta_by_id[iid] = {}
 
-    return _apply_s_cap(graded, impacts)
+    capped = _apply_s_cap(graded_pairs, impacts)
+    return [(it, g, meta_by_id.get(_row_get(it, "id"), {})) for it, g in capped]
+
+
+def grade_with_llm(items: list, cfg: dict | None,
+                   only_ungraded: bool = False) -> list[tuple[object, str]]:
+    """用大模型结合「是否关注政策 + 影响强度」判定 S/A/B/D，失败时回退规则分级。"""
+    return [(it, g) for it, g, _meta in grade_with_llm_meta(items, cfg, only_ungraded=only_ungraded)]
+
+
+def regrade_db(conn, days: int = 60, cfg: dict | None = None,
+               only_kept: bool = False) -> dict:
+    """按新标准分天重评历史入库条目，清理无 S 级日期的旧核心判断。"""
+    from collections import Counter, defaultdict
+    from datetime import date, timedelta
+
+    from . import interpret, store
+
+    llm_cfg = cfg if cfg is not None else interpret.load_llm_config()
+    if not llm_cfg or not llm_cfg.get("key"):
+        raise RuntimeError("缺少 LLM API 配置（GLM_API_KEY / .env），无法执行大模型重评")
+
+    today = date.today()
+    cutoff = (today - timedelta(days=days)).isoformat()
+    all_rows = store.items_between(conn, cutoff, today.isoformat())
+    rows = [r for r in all_rows if (r["grade"] or "") != "D"] if only_kept else all_rows
+
+    before = Counter((r["grade"] or "未评") for r in rows)
+    by_day: dict[str, list] = defaultdict(list)
+    for r in rows:
+        day_key = (r["published_at"] or "")[:10] or "未知"
+        by_day[day_key].append(r)
+
+    after: Counter = Counter()
+    kept_s: list[tuple[str, str]] = []
+    cleared_digests = 0
+
+    for day_key in sorted(by_day, reverse=True):
+        day_rows = by_day[day_key]
+        graded = grade_with_llm_meta(day_rows, llm_cfg, only_ungraded=False)
+        day_s = 0
+        for it, g, meta in graded:
+            store.set_grade(
+                conn,
+                it["id"],
+                g,
+                topic=meta.get("topic", ""),
+                reason=meta.get("reason", ""),
+            )
+            after[g] += 1
+            if g == "S":
+                day_s += 1
+                kept_s.append((day_key, it["title"]))
+        if day_s == 0 and day_key != "未知":
+            cur = conn.execute("delete from daily_digests where run_date = ?", (day_key,))
+            if cur.rowcount:
+                cleared_digests += cur.rowcount
+                conn.commit()
+        print(f"  [{day_key}] {len(day_rows):3d} 条 -> "
+              f"S {day_s} / A {sum(1 for _i, g, _m in graded if g == 'A')} "
+              f"/ B {sum(1 for _i, g, _m in graded if g == 'B')} "
+              f"/ D {sum(1 for _i, g, _m in graded if g == 'D')}")
+
+    return {
+        "total": len(rows),
+        "before": dict(before),
+        "after": dict(after),
+        "kept_s": kept_s,
+        "cleared_digests": cleared_digests,
+    }
+
+
+def main() -> int:
+    import argparse
+    import sys
+
+    from . import store
+
+    sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description="政策分级与重评工具")
+    ap.add_argument("--regrade", action="store_true", help="按新标准重评历史入库条目")
+    ap.add_argument("--days", type=int, default=60, help="重评回看天数")
+    ap.add_argument("--only-kept", action="store_true", help="仅重评当前非 D 级（S/A/B/未评）条目")
+    args = ap.parse_args()
+
+    if not args.regrade:
+        ap.print_help()
+        return 1
+
+    conn = store.connect()
+    try:
+        res = regrade_db(conn, days=args.days, only_kept=args.only_kept)
+    finally:
+        conn.close()
+
+    print(f"\n重评完成（共 {res['total']} 条）")
+    print(f"  重评前：{res['before']}")
+    print(f"  重评后：{res['after']}")
+    print(f"  清理过期核心判断日期数：{res['cleared_digests']}")
+    if res["kept_s"]:
+        print("\n保留的 S 级条目：")
+        for day_key, title in res["kept_s"]:
+            print(f"  - [{day_key}] {title}")
+    else:
+        print("\n保留的 S 级条目：0 条")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
