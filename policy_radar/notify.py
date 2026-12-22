@@ -209,6 +209,22 @@ def _load_recent_stock_items(days: int = 30, limit: int = 6) -> list[dict]:
     return items[:limit]
 
 
+def _load_today_macro_updates(target_date: str | None = None) -> list[dict]:
+    """读取当日新发布的非日频宏观经济指标（无数据库或异常时返回空）。"""
+    try:
+        if not config.MACRO_DB_PATH.exists():
+            return []
+        from .macro import store as macro_store
+        day = target_date or date.today().isoformat()
+        conn = macro_store.connect()
+        try:
+            return macro_store.newly_released_on(conn, day, include_daily=False)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _esc(s: object) -> str:
     return html_lib.escape(str(s or ""), quote=True)
 
@@ -226,10 +242,12 @@ def _trunc(text: str, max_len: int) -> str:
 
 
 def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
+                    macro_updates: list[dict] | None = None,
                     site_url: str = "", max_a: int = 8) -> tuple[str, str]:
-    """日报 Markdown + 自选股重点动态 → 移动端内联 CSS HTML 卡片。"""
+    """日报 Markdown + 新发布宏观指标 + 自选股重点动态 → 移动端内联 CSS HTML 卡片。"""
     parsed = parse_brief(brief_text)
     stocks_list = list(stock_items or [])
+    macro_list = list(macro_updates or [])
     imp_stock_cnt = sum(1 for x in stocks_list if x.get("is_important"))
 
     parts: list[str] = [
@@ -263,6 +281,12 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
         f'border:1px solid rgba(251,191,36,0.35);border-radius:6px;padding:2px 8px;font-size:11.5px;'
         f'font-weight:700;margin-right:6px;">A 级 {len(parsed["a_items"])}</span>',
     ]
+    if macro_list:
+        pills.append(
+            f'<span style="display:inline-block;background:rgba(16,185,129,0.22);color:#6EE7B7;'
+            f'border:1px solid rgba(52,211,153,0.35);border-radius:6px;padding:2px 8px;font-size:11.5px;'
+            f'font-weight:700;margin-right:6px;">新发布指标 {len(macro_list)}</span>'
+        )
     if stocks_list:
         pills.append(
             f'<span style="display:inline-block;background:rgba(59,130,246,0.22);color:#93C5FD;'
@@ -305,7 +329,63 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                 '</div>'
             )
 
-    # 3. 自选股重点动态（若有）
+    # 3. 今日新发布宏观指标（仅当有新发布数据时显示）
+    if macro_list:
+        parts.append(
+            '<div style="font-size:12px;font-weight:700;color:#475569;letter-spacing:0.06em;'
+            'margin:14px 2px 8px 2px;">今日新发布宏观指标</div>'
+            '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-left:4px solid #10B981;'
+            'border-radius:10px;padding:4px 13px;margin-bottom:10px;">'
+        )
+        for idx, m in enumerate(macro_list):
+            border_top = "" if idx == 0 else "border-top:1px solid #F1F5F9;"
+            cat = m.get("category") or "宏观"
+            cat_color = m.get("category_color") or "#10B981"
+            short_name = m.get("short_name") or m.get("name") or ""
+            latest_date = m.get("latest_date") or ""
+            val_disp = m.get("latest_value_display") or "—"
+            unit = m.get("unit") or ""
+            d_dir = m.get("delta_dir") or "flat"
+            d_color = "#DC2626" if d_dir == "up" else ("#059669" if d_dir == "down" else "#64748B")
+            d_txt = f"{m.get('delta_arrow') or ''} {m.get('delta_display') or ''}".strip()
+            analysis = _trunc(m.get("analysis_text") or "", 120)
+            analysis_html = (
+                f'<div style="font-size:13px;line-height:1.62;color:#334155;margin-top:5px;">'
+                f'{_esc(analysis)}</div>'
+                if analysis else ""
+            )
+            delta_html = (
+                f'<span style="font-size:12px;font-weight:600;color:{d_color};margin-left:8px;">'
+                f'{_esc(d_txt)} 较上期</span>'
+                if d_txt else ""
+            )
+            link_html = (
+                f'<a href="{_safe_url(m.get("source_url") or "")}" style="float:right;color:#1E3A8A;'
+                f'font-weight:600;text-decoration:none;">官方数据 ›</a>'
+                if m.get("source_url") else ""
+            )
+            parts.append(
+                f'<div style="{border_top}padding:10px 0;">'
+                '<div style="margin-bottom:4px;">'
+                f'<span style="display:inline-block;background:{_esc(cat_color)}1A;color:{_esc(cat_color)};'
+                f'border:1px solid {_esc(cat_color)}4D;border-radius:5px;padding:1px 6px;'
+                f'font-size:11px;font-weight:700;margin-right:6px;">{_esc(cat)}</span>'
+                f'<span style="font-size:13.5px;font-weight:700;color:#0F172A;">{_esc(short_name)}</span>'
+                f'<span style="font-size:12px;color:#64748B;margin-left:6px;">{_esc(latest_date)}</span>'
+                '</div>'
+                '<div style="line-height:1.4;">'
+                f'<span style="font-size:19px;font-weight:800;color:#0F172A;">{_esc(val_disp)}</span>'
+                f'<span style="font-size:12px;color:#64748B;margin-left:3px;">{_esc(unit)}</span>'
+                f'{delta_html}'
+                '</div>'
+                f'{analysis_html}'
+                '<div style="font-size:11.5px;color:#64748B;margin-top:5px;">'
+                f'<span>{_esc(m.get("source_name") or "")}</span>'
+                f'{link_html}<div style="clear:both;"></div></div></div>'
+            )
+        parts.append('</div>')
+
+    # 4. 自选股重点动态（若有）
     if stocks_list:
         parts.append(
             '<div style="font-size:12px;font-weight:700;color:#475569;letter-spacing:0.06em;'
@@ -444,25 +524,36 @@ def send(cfg: dict, title: str, body: str, template: str = "markdown") -> dict:
 
 
 def _render_for_provider(text: str, cfg: dict,
-                         stock_items: list[dict] | None = None) -> tuple[str, str, str]:
+                         stock_items: list[dict] | None = None,
+                         macro_updates: list[dict] | None = None) -> tuple[str, str, str]:
     provider = cfg.get("provider", "serverchan")
     if provider == "pushplus":
         items = _load_recent_stock_items() if stock_items is None else stock_items
-        title, body = build_push_html(text, stock_items=items, site_url=cfg.get("site_url", ""))
+        m_items = _load_today_macro_updates() if macro_updates is None else macro_updates
+        title, body = build_push_html(
+            text,
+            stock_items=items,
+            macro_updates=m_items,
+            site_url=cfg.get("site_url", ""),
+        )
         return title, body, "html"
     title, body = build_push(text)
     return title, body, "markdown"
 
 
 def push(brief_path: Path | str | None = None, cfg: dict | None = None,
-         stock_items: list[dict] | None = None) -> dict:
+         stock_items: list[dict] | None = None,
+         macro_updates: list[dict] | None = None) -> dict:
     cfg = cfg or load_config()
     path = Path(brief_path) if brief_path else (
         config.ARCHIVE / date.today().isoformat() / "brief.md")
     if not path.exists():
         raise FileNotFoundError(f"找不到日报：{path}")
     title, body, template = _render_for_provider(
-        path.read_text(encoding="utf-8"), cfg, stock_items=stock_items
+        path.read_text(encoding="utf-8"),
+        cfg,
+        stock_items=stock_items,
+        macro_updates=macro_updates,
     )
     result = send(cfg, title, body, template=template)
     result["title"] = title

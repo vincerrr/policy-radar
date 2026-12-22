@@ -149,3 +149,31 @@ class TestBuild:
         assert data["digests"][d2]["headline"] == "昨天判断"
         for marker in ('id="calSidebar"', 'id="calDrawer"', 'id="calToggleBtn"'):
             assert marker in html
+
+    def test_macro_snapshot_and_missing_db_fallback(self, tmp_db_path, tmp_path, monkeypatch):
+        from policy_radar.macro import indicators
+        from policy_radar.macro import store as macro_store
+
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+        # 无 macro.db 时安全降级为空结构
+        html_empty = site.build(days=30).read_text(encoding="utf-8")
+        data_empty = extract_data(html_empty)
+        assert data_empty["macro"]["indicators"] == []
+
+        # 有 macro.db 时正确导出并转义 </script>
+        mconn = macro_store.connect()
+        cpi = indicators.get_indicator("cpi")
+        assert cpi is not None
+        cid = macro_store.ensure_indicator(mconn, cpi)
+        dp_id = macro_store.save_data_point(mconn, cid, "2026-11", 0.5, "monthly", _days_ago(1))
+        macro_store.save_analysis(mconn, cid, dp_id, 'CPI 解读</script><script>alert(1)</script>', "m")
+        mconn.close()
+
+        html = site.build(days=30).read_text(encoding="utf-8")
+        block = html.split('id="data"')[1].split("</script>")[0]
+        assert "</script>" not in block
+        data = extract_data(html)
+        cpi_item = next(x for x in data["macro"]["indicators"] if x["slug"] == "cpi")
+        assert cpi_item["latest_value"] == 0.5
+        assert "macro-card" in html
+        assert "buildMacroChartSvg" in html

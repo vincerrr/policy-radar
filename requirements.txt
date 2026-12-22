@@ -1,2 +1,3 @@
 httpx>=0.27
 lxml>=5.0
+akshare>=1.16.0

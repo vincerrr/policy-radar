@@ -319,6 +319,7 @@ button,input,select{font-family:inherit}
   background:var(--surface);
   box-shadow:0 0 0 1px var(--link);
 }
+.cal-toggle-btn[hidden],#calSidebar[hidden],.toc-section[hidden]{display:none!important}
 .cal-drawer{
   margin-top:12px;
   max-width:340px;
@@ -591,6 +592,369 @@ button,input,select{font-family:inherit}
 .dot-s{background:var(--s-rail)}
 .dot-a{background:var(--a-rail)}
 .dot-b{background:var(--muted-soft)}
+.dot-growth{background:#10B981}
+.dot-price{background:#3B82F6}
+.dot-money{background:#8B5CF6}
+
+/* Macro indicators */
+.macro-cal-box{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  padding:14px 16px;
+  margin:10px 0 22px;
+  box-shadow:var(--shadow-sm);
+}
+.macro-cal-box > summary{
+  list-style:none;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-size:14px;
+  font-weight:700;
+  color:var(--text);
+}
+.macro-cal-box > summary::-webkit-details-marker{display:none}
+.macro-cal-box[open] > summary .caret{transform:rotate(90deg)}
+.macro-cal-title{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+}
+.macro-cal-daily{
+  margin:12px 0 14px;
+  padding:9px 12px;
+  border-radius:var(--radius-sm);
+  background:var(--surface-subtle);
+  border:1px solid var(--border);
+  font-size:12.5px;
+  color:var(--muted);
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.macro-daily-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2px 9px;
+  border-radius:999px;
+  background:var(--surface);
+  border:1px solid var(--border);
+  color:var(--text);
+  font-size:12px;
+  font-weight:600;
+}
+.macro-daily-dot{
+  width:6px;height:6px;border-radius:50%;flex-shrink:0;
+}
+.macro-cal-months{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:18px;
+}
+.macro-cal-mtitle{
+  font-size:13px;
+  font-weight:700;
+  color:var(--text);
+  margin:0 0 8px;
+}
+.macro-cal-wd{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:3px;
+  text-align:center;
+  font-size:11px;
+  color:var(--muted-soft);
+  margin-bottom:4px;
+}
+.macro-cal-grid{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:3px;
+}
+.macro-cal-cell{
+  min-height:54px;
+  border-radius:6px;
+  border:1px solid var(--border);
+  background:var(--surface-subtle);
+  padding:4px;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+.macro-cal-cell.pad{
+  border-color:transparent;
+  background:transparent;
+}
+.macro-cal-cell.has-ev{
+  background:var(--a-bg);
+  border-color:var(--a-border);
+}
+.macro-cal-cell.is-today{
+  box-shadow:0 0 0 1.5px var(--link) inset;
+}
+.macro-cal-num{
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  font-weight:600;
+  color:var(--muted);
+  line-height:1.1;
+}
+.macro-cal-cell.is-today .macro-cal-num{color:var(--link);font-weight:700}
+.macro-cal-cell.is-wknd .macro-cal-num{color:var(--muted-soft)}
+.macro-cal-tag{
+  display:block;
+  font-size:9.5px;
+  line-height:1.35;
+  padding:1px 3px;
+  border-radius:3px;
+  color:#FFFFFF;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-decoration:none;
+  font-weight:600;
+}
+.macro-cal-tag:hover{opacity:.88}
+.macro-cal-more{
+  font-size:9.5px;
+  color:var(--muted);
+  padding-left:2px;
+}
+.macro-cal-note{
+  margin:12px 0 0;
+  font-size:11.5px;
+  color:var(--muted-soft);
+}
+
+.macro-group{margin:24px 0 0}
+.macro-group:first-child{margin-top:8px}
+.macro-group-h{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:0 0 12px;
+}
+.macro-group-bar{
+  width:4px;
+  height:16px;
+  border-radius:2px;
+  flex-shrink:0;
+}
+.macro-group-title{
+  font-size:14.5px;
+  font-weight:700;
+  color:var(--text);
+  white-space:nowrap;
+}
+.macro-card{
+  padding:18px 20px;
+  margin:12px 0;
+  scroll-margin-top:84px;
+}
+.macro-card-top{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+.macro-head-left{min-width:0;flex:1}
+.macro-title-row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.macro-title-row h3{
+  font-size:16.5px;
+  font-weight:700;
+  margin:0;
+}
+.macro-cat-pill{
+  font-size:11px;
+  font-weight:700;
+  padding:2px 7px;
+  border-radius:5px;
+  white-space:nowrap;
+}
+.macro-period{
+  font-size:12.5px;
+  color:var(--muted-soft);
+  margin-top:5px;
+  font-variant-numeric:tabular-nums;
+}
+.macro-val-box{
+  text-align:right;
+  flex-shrink:0;
+}
+.macro-val{
+  font-family:var(--font-mono);
+  font-size:26px;
+  font-weight:750;
+  line-height:1.15;
+  color:var(--text);
+  font-variant-numeric:tabular-nums;
+}
+.macro-unit{
+  font-family:var(--font-sans);
+  font-size:13px;
+  font-weight:600;
+  color:var(--muted);
+  margin-left:4px;
+}
+.macro-vtype{
+  font-size:11.5px;
+  color:var(--muted-soft);
+  margin-top:2px;
+}
+.macro-sec{
+  font-size:12.5px;
+  color:var(--text-body);
+  margin-top:3px;
+  font-variant-numeric:tabular-nums;
+}
+.macro-delta{
+  font-size:12.5px;
+  font-weight:650;
+  margin-top:3px;
+  font-variant-numeric:tabular-nums;
+}
+.macro-delta.up{color:#DC2626}
+.macro-delta.down{color:#059669}
+.macro-delta.flat{color:var(--muted-soft)}
+[data-theme="dark"] .macro-delta.up{color:#FCA5A5}
+[data-theme="dark"] .macro-delta.down{color:#6EE7B7}
+
+.macro-chart-wrap{
+  position:relative;
+  width:100%;
+  margin:4px 0 12px;
+  touch-action:pan-y;
+}
+.macro-legend{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:12px;
+  font-size:11.5px;
+  color:var(--muted);
+  margin-bottom:4px;
+}
+.macro-leg-item{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+.macro-leg-line{
+  width:14px;
+  height:2.5px;
+  border-radius:2px;
+  display:inline-block;
+}
+.macro-svg{
+  width:100%;
+  height:auto;
+  display:block;
+  overflow:visible;
+}
+.chart-tip{
+  position:absolute;
+  top:6px;
+  pointer-events:none;
+  background:var(--hero-bg);
+  color:var(--hero-fg);
+  border:1px solid rgba(148,163,184,.28);
+  border-radius:8px;
+  padding:6px 10px;
+  font-size:12px;
+  line-height:1.45;
+  box-shadow:var(--shadow-md);
+  white-space:nowrap;
+  z-index:10;
+  font-variant-numeric:tabular-nums;
+}
+.chart-tip[hidden]{display:none}
+.chart-tip-date{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--hero-muted);
+  margin-bottom:2px;
+}
+.chart-tip-row{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-weight:600;
+}
+.chart-tip-dot{
+  width:7px;height:7px;border-radius:50%;flex-shrink:0;
+}
+
+.macro-ai-box{
+  background:var(--surface-subtle);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  padding:12px 14px;
+  margin-top:6px;
+}
+.macro-ai-kicker{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-size:11.5px;
+  font-weight:700;
+  color:var(--muted);
+  margin-bottom:6px;
+}
+.macro-ai-box p{
+  margin:0;
+  font-size:14px;
+  line-height:1.75;
+  color:var(--text-body);
+}
+.macro-unavail{
+  margin-top:26px;
+  padding:14px 16px;
+  border-radius:var(--radius-md);
+  border:1px dashed var(--border-strong);
+  background:var(--surface);
+  font-size:12.5px;
+  color:var(--muted);
+}
+.macro-unavail-title{
+  font-weight:700;
+  color:var(--text);
+  margin-bottom:6px;
+}
+.macro-unavail ul{
+  margin:0;
+  padding-left:18px;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+}
+.toc-macro-val{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted-soft);
+  white-space:nowrap;
+}
+.toc-sep{
+  height:1px;
+  background:var(--border);
+  margin:8px 6px;
+}
+@media(max-width:760px){
+  .macro-cal-months{grid-template-columns:1fr}
+  .macro-val-box{text-align:left}
+}
 .stat-v{
   font-family:var(--font-mono);
   font-size:22px;
@@ -1311,17 +1675,21 @@ mark{
 (function(){
   var D = JSON.parse(document.getElementById('data').textContent);
   var stockData = D.stocks || {watchlist:[], items:[]};
+  var macroData = D.macro || {generated_at:'', indicators:[], release_calendar:{months:[], daily_indicators:[]}, unavailable_notes:{}};
   var digestsMap = D.digests || {};
   var todayStr = (D.generated || '').slice(0, 10);
+  var initView = location.hash === '#stocks' ? 'stocks' : (location.hash === '#macro' ? 'macro' : 'policy');
   var state = {
-    view: (location.hash === '#stocks' ? 'stocks' : 'policy'),
+    view: initView,
     g:'ALL', src:'ALL', q:'',
     date: null,
     calMonth: '',
     calOpen: false,
-    stockCode:'ALL', stockCat:'ALL', stockQ:''
+    stockCode:'ALL', stockCat:'ALL', stockQ:'',
+    macroCat:'ALL', macroFreq:'ALL', macroQ:''
   };
   var briefMap = {};
+  var macroChartStore = {};
 
   var ICON_CAL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>';
   var ICON_PREV = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
@@ -1564,7 +1932,7 @@ mark{
       });
       srcSel.value = state.src;
       srcSel.setAttribute('aria-label', '按信源筛选');
-    } else {
+    } else if(state.view === 'stocks'){
       var allSt = document.createElement('option');
       allSt.value = 'ALL';
       allSt.textContent = '全部自选 (' + (stockData.watchlist||[]).length + ')';
@@ -1577,14 +1945,30 @@ mark{
       });
       srcSel.value = state.stockCode;
       srcSel.setAttribute('aria-label', '按自选股筛选');
+    } else if(state.view === 'macro'){
+      [
+        {v:'ALL', t:'全部频率'},
+        {v:'monthly', t:'月度'},
+        {v:'quarterly', t:'季度'},
+        {v:'daily', t:'每日'}
+      ].forEach(function(o){
+        var opt = document.createElement('option');
+        opt.value = o.v;
+        opt.textContent = o.t;
+        srcSel.appendChild(opt);
+      });
+      srcSel.value = state.macroFreq;
+      srcSel.setAttribute('aria-label', '按频率筛选');
     }
   }
 
   function renderViewTabs(){
     var wlCount = (stockData.watchlist||[]).length;
+    var mCount = (macroData.indicators||[]).length;
     var tabs = [
       {v:'policy', label:'宏观政策', count:D.total},
-      {v:'stocks', label:'个股追踪', count:wlCount}
+      {v:'stocks', label:'个股追踪', count:wlCount},
+      {v:'macro',  label:'宏观指标', count:mCount}
     ];
     document.getElementById('viewTabs').innerHTML = tabs.map(function(t){
       var on = state.view === t.v ? ' on' : '';
@@ -1795,9 +2179,366 @@ mark{
     document.getElementById('qClear').classList.toggle('show', !!state.stockQ);
   }
 
+  function fmtNum(v){
+    var n = Number(v);
+    if(!isFinite(n)) return '—';
+    if(Math.abs(n) >= 1000) return n.toLocaleString('zh-CN', {maximumFractionDigits:2});
+    if(Math.abs(n) >= 100) return n.toFixed(1);
+    return n.toFixed(2);
+  }
+
+  function buildMacroChartSvg(ind){
+    var hist = ind.history || [];
+    if(hist.length < 2) return '';
+    var W = 700, H = 200;
+    var padL = 52, padR = 16, padT = 16, padB = 28;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var color = ind.category_color || '#3b82f6';
+    var sec = (ind.secondary && ind.secondary.display === 'chart_line' && (ind.secondary.history || []).length)
+      ? ind.secondary : null;
+    var secColor = '#D97706';
+    var secMap = {};
+    if(sec){
+      sec.history.forEach(function(p){ secMap[p.date] = Number(p.value); });
+    }
+
+    var vals = [];
+    hist.forEach(function(p){ vals.push(Number(p.value)); });
+    if(sec){
+      hist.forEach(function(p){ if(p.date in secMap) vals.push(secMap[p.date]); });
+    }
+    if(ind.chart_baseline !== null && ind.chart_baseline !== undefined){
+      vals.push(Number(ind.chart_baseline));
+    }
+    var minV = Math.min.apply(null, vals);
+    var maxV = Math.max.apply(null, vals);
+    var span = maxV - minV;
+    if(span < 1e-6){ minV -= 1; maxV += 1; span = 2; }
+    else { minV -= span * 0.12; maxV += span * 0.12; span = maxV - minV; }
+
+    var n = hist.length;
+    var xOf = function(i){ return padL + (i / (n - 1)) * plotW; };
+    var yOf = function(v){ return padT + ((maxV - v) / span) * plotH; };
+
+    var grid = '';
+    for(var g = 0; g <= 3; g++){
+      var gv = maxV - (span * g / 3);
+      var gy = yOf(gv).toFixed(1);
+      grid += '<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="var(--border)" stroke-width="1"/>'+
+              '<text x="'+(padL-8)+'" y="'+(parseFloat(gy)+3.5).toFixed(1)+'" text-anchor="end" font-size="10.5" fill="var(--muted-soft)" font-family="var(--font-mono)">'+esc(fmtNum(gv))+'</text>';
+    }
+
+    var baseLine = '';
+    if(ind.chart_baseline !== null && ind.chart_baseline !== undefined){
+      var bv = Number(ind.chart_baseline);
+      var by = yOf(bv).toFixed(1);
+      var blabel = (ind.value_type === 'level_index' ? '荣枯线 ' : '基准 ') + bv;
+      baseLine = '<line x1="'+padL+'" y1="'+by+'" x2="'+(W-padR)+'" y2="'+by+'" stroke="var(--muted-soft)" stroke-width="1" stroke-dasharray="4,4"/>'+
+                 '<text x="'+(padL+4)+'" y="'+(parseFloat(by)-4).toFixed(1)+'" font-size="10" fill="var(--muted-soft)">'+esc(blabel)+'</text>';
+    }
+
+    var tickCount = Math.min(n, 6);
+    var xTicks = '';
+    var seenIdx = {};
+    for(var ti = 0; ti < tickCount; ti++){
+      var idx = Math.round(ti * (n - 1) / Math.max(1, tickCount - 1));
+      if(seenIdx[idx]) continue;
+      seenIdx[idx] = true;
+      var tx = xOf(idx).toFixed(1);
+      var dLabel = hist[idx].date;
+      if(dLabel.length === 10 && n > 20) dLabel = dLabel.slice(5);
+      var anchor = idx === 0 ? 'start' : (idx === n - 1 ? 'end' : 'middle');
+      xTicks += '<text x="'+tx+'" y="'+(H-7)+'" text-anchor="'+anchor+'" font-size="10.5" fill="var(--muted-soft)" font-family="var(--font-mono)">'+esc(dLabel)+'</text>';
+    }
+
+    var mainPts = hist.map(function(p, i){
+      return {x:xOf(i), y:yOf(Number(p.value)), date:p.date, v:Number(p.value), sv:(sec && p.date in secMap ? secMap[p.date] : null)};
+    });
+    var pathD = mainPts.map(function(pt, i){ return (i===0?'M':'L')+pt.x.toFixed(1)+','+pt.y.toFixed(1); }).join(' ');
+    var areaD = pathD + ' L'+mainPts[mainPts.length-1].x.toFixed(1)+','+(padT+plotH).toFixed(1)+
+                ' L'+mainPts[0].x.toFixed(1)+','+(padT+plotH).toFixed(1)+' Z';
+    var gradId = 'mg-' + ind.slug.replace(/[^a-zA-Z0-9_]/g, '');
+
+    var dots = '';
+    if(n <= 40){
+      dots = mainPts.map(function(pt){
+        return '<circle cx="'+pt.x.toFixed(1)+'" cy="'+pt.y.toFixed(1)+'" r="2.6" fill="'+color+'" stroke="var(--surface)" stroke-width="1.2"/>';
+      }).join('');
+    } else {
+      var last = mainPts[mainPts.length - 1];
+      dots = '<circle cx="'+last.x.toFixed(1)+'" cy="'+last.y.toFixed(1)+'" r="3.2" fill="'+color+'" stroke="var(--surface)" stroke-width="1.4"/>';
+    }
+
+    var secPath = '';
+    if(sec){
+      var sSegs = [];
+      var inPath = false;
+      mainPts.forEach(function(pt){
+        if(pt.sv === null){ inPath = false; return; }
+        sSegs.push((inPath?'L':'M')+pt.x.toFixed(1)+','+yOf(pt.sv).toFixed(1));
+        inPath = true;
+      });
+      if(sSegs.length){
+        secPath = '<path d="'+sSegs.join(' ')+'" fill="none" stroke="'+secColor+'" stroke-width="1.8" stroke-dasharray="4,3"/>';
+      }
+    }
+
+    var legend = '';
+    if(sec){
+      legend = '<div class="macro-legend">'+
+               '<span class="macro-leg-item"><span class="macro-leg-line" style="background:'+color+'"></span>'+esc(ind.value_type_label||ind.short_name)+'</span>'+
+               '<span class="macro-leg-item"><span class="macro-leg-line" style="background:'+secColor+'"></span>'+esc(sec.label||'辅助')+'</span>'+
+               '</div>';
+    }
+
+    macroChartStore[ind.slug] = {
+      pts: mainPts,
+      color: color,
+      unit: ind.unit || '',
+      label: ind.value_type_label || ind.short_name,
+      secColor: secColor,
+      secLabel: sec ? (sec.label || '辅助') : '',
+      secUnit: sec ? (sec.unit || '') : '',
+      W: W, H: H, padL: padL, padR: padR, padT: padT, padB: padB,
+      yOf: yOf
+    };
+
+    return '<div class="macro-chart-wrap" data-chart="'+esc(ind.slug)+'">'+
+           legend+
+           '<svg class="macro-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(ind.name)+' 趋势图">'+
+           '<defs><linearGradient id="'+gradId+'" x1="0" y1="0" x2="0" y2="1">'+
+           '<stop offset="0%" stop-color="'+color+'" stop-opacity="0.22"/>'+
+           '<stop offset="100%" stop-color="'+color+'" stop-opacity="0"/>'+
+           '</linearGradient></defs>'+
+           grid + baseLine + xTicks +
+           '<path d="'+areaD+'" fill="url(#'+gradId+')"/>'+
+           '<path d="'+pathD+'" fill="none" stroke="'+color+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'+
+           secPath + dots +
+           '<line class="xhair" x1="0" y1="'+padT+'" x2="0" y2="'+(padT+plotH)+'" stroke="var(--muted-soft)" stroke-width="1" stroke-dasharray="3,3" visibility="hidden"/>'+
+           '<circle class="hdot-main" cx="0" cy="0" r="4.5" fill="'+color+'" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>'+
+           '<circle class="hdot-sec" cx="0" cy="0" r="4" fill="'+secColor+'" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>'+
+           '</svg>'+
+           '<div class="chart-tip" hidden></div>'+
+           '</div>';
+  }
+
+  function renderMacroReleaseCalendar(){
+    var cal = macroData.release_calendar || {};
+    var months = cal.months || [];
+    if(!months.length) return '';
+    var dailies = cal.daily_indicators || [];
+    var dailyHtml = '';
+    if(dailies.length){
+      dailyHtml = '<div class="macro-cal-daily"><strong>日频指标：</strong>' +
+        dailies.map(function(d){
+          return '<span class="macro-daily-pill"><span class="macro-daily-dot" style="background:'+esc(d.category_color||'#8b5cf6')+'"></span>'+
+                 esc(d.short_name)+' 每个工作日更新</span>';
+        }).join('') + '</div>';
+    }
+    var monthsHtml = months.map(function(m){
+      var wds = (m.weekday_headers || ['一','二','三','四','五','六','日']).map(function(w){
+        return '<span>'+esc(w)+'</span>';
+      }).join('');
+      var cells = '';
+      (m.weeks || []).forEach(function(wk){
+        wk.forEach(function(c){
+          if(c.empty){
+            cells += '<div class="macro-cal-cell pad" aria-hidden="true"></div>';
+            return;
+          }
+          var evs = c.indicators || [];
+          var vis = c.visible_indicators || evs.slice(0, 3);
+          var more = c.more_count || Math.max(0, evs.length - vis.length);
+          var cls = 'macro-cal-cell' + (evs.length?' has-ev':'') + (c.is_today?' is-today':'') + (c.is_weekend?' is-wknd':'');
+          var tags = vis.map(function(ev){
+            return '<a class="macro-cal-tag" href="#macro-'+esc(ev.slug)+'" style="background:'+esc(ev.category_color||'#64748b')+'" title="'+esc(ev.name)+'">'+esc(ev.short_name)+'</a>';
+          }).join('');
+          if(more > 0) tags += '<span class="macro-cal-more">+'+more+'</span>';
+          cells += '<div class="'+cls+'"><span class="macro-cal-num">'+c.day+'</span>'+tags+'</div>';
+        });
+      });
+      return '<div><div class="macro-cal-mtitle">'+esc(m.title)+'</div>'+
+             '<div class="macro-cal-wd" aria-hidden="true">'+wds+'</div>'+
+             '<div class="macro-cal-grid">'+cells+'</div></div>';
+    }).join('');
+    return '<details class="macro-cal-box" open><summary>'+
+           '<span class="macro-cal-title">'+ICON_CAL+'<span>宏观数据发布日历（估算）</span></span>'+
+           ICON_CHEVRON+'</summary>'+
+           dailyHtml +
+           '<div class="macro-cal-months">'+monthsHtml+'</div>'+
+           '<p class="macro-cal-note">* 日期根据历史发布规律估算，实际发布时间可能因节假日或官方调整而变化；点击指标标签可直接跳至对应卡片。</p>'+
+           '</details>';
+  }
+
+  function renderMacro(){
+    macroChartStore = {};
+    var inds = macroData.indicators || [];
+    var catOrder = ['增长', '物价', '货币', '就业'];
+    var catCounts = {ALL:inds.length};
+    inds.forEach(function(it){
+      catCounts[it.category] = (catCounts[it.category] || 0) + 1;
+    });
+
+    var statDefs = [
+      {cat:'ALL',  label:'全部指标', v:catCounts.ALL,      dot:'dot-all'},
+      {cat:'增长', label:'增长篇',   v:catCounts['增长']||0, dot:'dot-growth'},
+      {cat:'物价', label:'物价篇',   v:catCounts['物价']||0, dot:'dot-price'},
+      {cat:'货币', label:'货币篇',   v:catCounts['货币']||0, dot:'dot-money'}
+    ];
+    document.getElementById('stats').innerHTML = statDefs.map(function(x){
+      var on = state.macroCat === x.cat ? ' on' : '';
+      return '<button type="button" class="stat-card'+on+'" data-mcat="'+x.cat+'" aria-pressed="'+(state.macroCat===x.cat)+'">'+
+             '<div class="stat-k"><span class="stat-dot '+x.dot+'" aria-hidden="true"></span>'+x.label+'</div>'+
+             '<div class="stat-v">'+x.v+'</div></button>';
+    }).join('');
+
+    var chipDefs = [
+      {cat:'ALL',  label:'全部', n:catCounts.ALL},
+      {cat:'增长', label:'增长', n:catCounts['增长']||0},
+      {cat:'物价', label:'物价', n:catCounts['物价']||0},
+      {cat:'货币', label:'货币', n:catCounts['货币']||0}
+    ];
+    document.getElementById('chips').innerHTML = chipDefs.map(function(x){
+      var on = state.macroCat === x.cat ? ' on' : '';
+      return '<button type="button" class="chip'+on+'" data-mcat="'+x.cat+'" aria-pressed="'+(state.macroCat===x.cat)+'">'+
+             x.label+'<span class="n">'+x.n+'</span></button>';
+    }).join('');
+
+    document.getElementById('headlineBox').innerHTML = '';
+    document.getElementById('tocSection').hidden = false;
+    document.getElementById('tocTitle').textContent = '指标目录';
+
+    var tocHtml = '<li><button type="button" class="toc-link toc-btn'+(state.macroCat==='ALL'?' active':'')+'" data-mcat="ALL">'+
+                  '<span>全部指标</span><span class="toc-count">'+inds.length+'</span></button></li>';
+    catOrder.forEach(function(cat){
+      if(!catCounts[cat]) return;
+      var active = state.macroCat === cat ? ' active' : '';
+      tocHtml += '<li><button type="button" class="toc-link toc-btn'+active+'" data-mcat="'+cat+'">'+
+                 '<span>'+cat+'篇</span><span class="toc-count">'+catCounts[cat]+'</span></button></li>';
+    });
+    if(inds.length){
+      tocHtml += '<li class="toc-sep" aria-hidden="true"></li>';
+      inds.forEach(function(it){
+        var shortV = it.latest_value_display && it.latest_value_display !== '—' ? it.latest_value_display : '';
+        tocHtml += '<li><a class="toc-link" href="#macro-'+esc(it.slug)+'">'+
+                   '<span>'+esc(it.short_name)+'</span>'+
+                   '<span class="toc-macro-val">'+esc(shortV)+'</span></a></li>';
+      });
+    }
+    document.getElementById('toc').innerHTML = tocHtml;
+
+    var qRaw = state.macroQ.trim();
+    var q = qRaw.toLowerCase();
+    var filtered = inds.filter(function(it){
+      if(state.macroCat !== 'ALL' && it.category !== state.macroCat) return false;
+      if(state.macroFreq !== 'ALL' && it.frequency !== state.macroFreq) return false;
+      if(!q) return true;
+      var hay = (it.name+' '+it.short_name+' '+it.category+' '+it.source_name+' '+(it.analysis_text||'')).toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+
+    var app = document.getElementById('app');
+    if(!inds.length){
+      app.innerHTML =
+        '<div class="empty"><div>当前还没有同步宏观经济指标数据。请在终端运行下方命令：</div>'+
+        '<code class="empty-cmd">python -m policy_radar.macro</code></div>';
+    } else {
+      var html = '';
+      if(!qRaw && state.macroFreq === 'ALL' && state.macroCat === 'ALL'){
+        html += renderMacroReleaseCalendar();
+      }
+      if(!filtered.length){
+        html += '<div class="empty">当前筛选条件下没有匹配的宏观经济指标。</div>';
+      } else {
+        var buckets = {};
+        filtered.forEach(function(it){
+          if(!buckets[it.category]) buckets[it.category] = [];
+          buckets[it.category].push(it);
+        });
+        catOrder.concat(Object.keys(buckets).filter(function(c){ return catOrder.indexOf(c) < 0; })).forEach(function(cat){
+          var list = buckets[cat];
+          if(!list || !list.length) return;
+          var barColor = list[0].category_color || '#3b82f6';
+          html += '<section class="macro-group">'+
+                  '<div class="macro-group-h">'+
+                  '<span class="macro-group-bar" style="background:'+esc(barColor)+'" aria-hidden="true"></span>'+
+                  '<span class="macro-group-title">'+esc(cat)+'篇</span>'+
+                  '<span class="day-rule" aria-hidden="true"></span>'+
+                  '<span class="day-meta">'+list.length+' 项</span></div>';
+          list.forEach(function(it){
+            var cColor = it.category_color || '#3b82f6';
+            var dDir = it.delta_dir || 'flat';
+            var deltaHtml = it.delta_display
+              ? '<div class="macro-delta '+esc(dDir)+'">'+esc(it.delta_arrow)+' '+esc(it.delta_display)+' 较上期</div>'
+              : '';
+            var secHtml = it.secondary_text
+              ? '<div class="macro-sec">'+esc(it.secondary_text)+'</div>'
+              : '';
+            var chartHtml = buildMacroChartSvg(it);
+            var aiHtml = it.analysis_text
+              ? '<div class="macro-ai-box"><div class="macro-ai-kicker">'+ICON_SPARK+'<span>AI 指标解读</span></div>'+
+                '<p>'+highlight(it.analysis_text, qRaw)+'</p></div>'
+              : '';
+            html += '<article class="card macro-card" id="macro-'+esc(it.slug)+'">'+
+                    '<div class="macro-card-top">'+
+                    '<div class="macro-head-left">'+
+                    '<div class="macro-title-row"><h3>'+highlight(it.name, qRaw)+'</h3>'+
+                    '<span class="macro-cat-pill" style="background:'+esc(cColor)+'1A;color:'+esc(cColor)+';border:1px solid '+esc(cColor)+'40">'+esc(it.category)+'</span></div>'+
+                    '<div class="macro-period">数据期：'+esc(it.latest_date||'—')+' · 频率：'+esc(it.frequency_zh||'')+'</div>'+
+                    '</div>'+
+                    '<div class="macro-val-box">'+
+                    '<div class="macro-val">'+esc(it.latest_value_display||'—')+'<span class="macro-unit">'+esc(it.unit||'')+'</span></div>'+
+                    '<div class="macro-vtype">'+esc(it.value_type_label||'')+'</div>'+
+                    secHtml + deltaHtml +
+                    '</div></div>'+
+                    chartHtml + aiHtml +
+                    '<div class="meta"><span class="meta-src">数据来源：'+esc(it.source_name||'')+'</span>'+
+                    '<a class="src" href="'+esc(it.source_url||'#')+'" target="_blank" rel="noopener">查看官方页面 '+ICON_EXT+'</a>'+
+                    '</div></article>';
+          });
+          html += '</section>';
+        });
+      }
+
+      var unavail = macroData.unavailable_notes || {};
+      var uKeys = Object.keys(unavail);
+      if(uKeys.length && !qRaw && state.macroCat === 'ALL' && state.macroFreq === 'ALL'){
+        html += '<div class="macro-unavail"><div class="macro-unavail-title">暂不可用指标说明</div><ul>' +
+                uKeys.map(function(k){ return '<li>'+esc(unavail[k])+'</li>'; }).join('') +
+                '</ul></div>';
+      }
+      app.innerHTML = html;
+    }
+
+    var isFiltered = (state.macroCat !== 'ALL' || state.macroFreq !== 'ALL' || !!qRaw);
+    document.getElementById('resultBar').innerHTML = isFiltered
+      ? '<span>匹配到 <strong>'+filtered.length+'</strong> 项指标</span>'+
+        '<button type="button" class="reset-link" id="resetBtn">重置筛选</button>'
+      : '<span>覆盖 '+inds.length+' 项中国核心宏观指标 · 离线 SVG 交互趋势图（悬停可查看数值）</span>';
+
+    document.getElementById('sub').textContent =
+      '更新于 ' + (macroData.generated_at || D.generated) + ' · 宏观指标 ' + inds.length + ' 项';
+    document.getElementById('foot').textContent =
+      '数据源自 AKShare 官方渠道汇总 · 仅在指标发布新数据时调用大模型解读 · 本地离线单文件';
+    qInput.value = state.macroQ;
+    qInput.placeholder = '搜索指标名称、分类、解读…';
+    document.getElementById('qClear').classList.toggle('show', !!state.macroQ);
+  }
+
   function render(){
     renderViewTabs();
     rebuildSelectOptions();
+    var isMacro = state.view === 'macro';
+    var sidebarCal = document.getElementById('calSidebar');
+    var toggleBtn = document.getElementById('calToggleBtn');
+    var drawer = document.getElementById('calDrawer');
+    if(sidebarCal) sidebarCal.hidden = isMacro;
+    if(toggleBtn) toggleBtn.hidden = isMacro;
+    if(drawer && isMacro) drawer.hidden = true;
+    if(isMacro){
+      renderMacro();
+      return;
+    }
     var dayMap = buildDayIndex();
     renderCalendars(dayMap);
     if(state.view === 'stocks'){
@@ -1961,13 +2702,17 @@ mark{
     var next = btn.getAttribute('data-view');
     if(next && next !== state.view){
       state.view = next;
-      var targetMap = buildDayIndex();
-      if(state.date && !targetMap[state.date]) state.date = null;
-      var tDates = Object.keys(targetMap).sort();
-      if(tDates.length){
-        var minM = tDates[0].slice(0,7), maxM = tDates[tDates.length - 1].slice(0,7);
-        if(!state.calMonth || state.calMonth < minM || state.calMonth > maxM){
-          state.calMonth = state.date ? state.date.slice(0,7) : maxM;
+      if(next === 'macro'){
+        state.calOpen = false;
+      } else {
+        var targetMap = buildDayIndex();
+        if(state.date && !targetMap[state.date]) state.date = null;
+        var tDates = Object.keys(targetMap).sort();
+        if(tDates.length){
+          var minM = tDates[0].slice(0,7), maxM = tDates[tDates.length - 1].slice(0,7);
+          if(!state.calMonth || state.calMonth < minM || state.calMonth > maxM){
+            state.calMonth = state.date ? state.date.slice(0,7) : maxM;
+          }
         }
       }
       try{ history.replaceState(null, '', '#' + next); }catch(err){}
@@ -1976,6 +2721,13 @@ mark{
   });
 
   function onStatOrChipClick(e){
+    if(state.view === 'macro'){
+      var mb = e.target.closest('[data-mcat]');
+      if(!mb) return;
+      state.macroCat = mb.getAttribute('data-mcat');
+      render();
+      return;
+    }
     if(state.view === 'stocks'){
       var cb = e.target.closest('[data-cat]');
       if(!cb) return;
@@ -1992,6 +2744,13 @@ mark{
   document.getElementById('chips').addEventListener('click', onStatOrChipClick);
 
   document.getElementById('toc').addEventListener('click', function(e){
+    if(state.view === 'macro'){
+      var mb = e.target.closest('[data-mcat]');
+      if(!mb) return;
+      state.macroCat = mb.getAttribute('data-mcat');
+      render();
+      return;
+    }
     var btn = e.target.closest('[data-code]');
     if(!btn || state.view !== 'stocks') return;
     state.stockCode = btn.getAttribute('data-code');
@@ -1999,7 +2758,9 @@ mark{
   });
 
   srcSel.addEventListener('change', function(e){
-    if(state.view === 'stocks'){
+    if(state.view === 'macro'){
+      state.macroFreq = e.target.value;
+    } else if(state.view === 'stocks'){
       state.stockCode = e.target.value;
     } else {
       state.src = e.target.value;
@@ -2008,7 +2769,9 @@ mark{
   });
 
   qInput.addEventListener('input', function(e){
-    if(state.view === 'stocks'){
+    if(state.view === 'macro'){
+      state.macroQ = e.target.value;
+    } else if(state.view === 'stocks'){
       state.stockQ = e.target.value;
     } else {
       state.q = e.target.value;
@@ -2016,7 +2779,9 @@ mark{
     render();
   });
   document.getElementById('qClear').addEventListener('click', function(){
-    if(state.view === 'stocks'){
+    if(state.view === 'macro'){
+      state.macroQ = '';
+    } else if(state.view === 'stocks'){
       state.stockQ = '';
     } else {
       state.q = '';
@@ -2034,7 +2799,11 @@ mark{
     }
     if(e.target && e.target.id === 'resetBtn'){
       state.date = null;
-      if(state.view === 'stocks'){
+      if(state.view === 'macro'){
+        state.macroCat = 'ALL';
+        state.macroFreq = 'ALL';
+        state.macroQ = '';
+      } else if(state.view === 'stocks'){
         state.stockCode = 'ALL';
         state.stockCat = 'ALL';
         state.stockQ = '';
@@ -2081,6 +2850,91 @@ mark{
     }
   });
 
+  function handleChartPointer(e){
+    var wrap = e.target.closest ? e.target.closest('.macro-chart-wrap[data-chart]') : null;
+    if(!wrap) return;
+    var cfg = macroChartStore[wrap.getAttribute('data-chart')];
+    if(!cfg || !cfg.pts.length) return;
+    var svg = wrap.querySelector('.macro-svg');
+    if(!svg) return;
+    var rect = svg.getBoundingClientRect();
+    if(rect.width <= 0) return;
+    var clientX = (e.touches && e.touches.length) ? e.touches[0].clientX : e.clientX;
+    var relX = ((clientX - rect.left) / rect.width) * cfg.W;
+    var best = cfg.pts[0], bestDist = Infinity;
+    for(var i = 0; i < cfg.pts.length; i++){
+      var dist = Math.abs(cfg.pts[i].x - relX);
+      if(dist < bestDist){ bestDist = dist; best = cfg.pts[i]; }
+    }
+    var xhair = svg.querySelector('.xhair');
+    var dm = svg.querySelector('.hdot-main');
+    var ds = svg.querySelector('.hdot-sec');
+    if(xhair){
+      xhair.setAttribute('x1', best.x.toFixed(1));
+      xhair.setAttribute('x2', best.x.toFixed(1));
+      xhair.setAttribute('visibility', 'visible');
+    }
+    if(dm){
+      dm.setAttribute('cx', best.x.toFixed(1));
+      dm.setAttribute('cy', best.y.toFixed(1));
+      dm.setAttribute('visibility', 'visible');
+    }
+    if(ds){
+      if(best.sv !== null){
+        ds.setAttribute('cx', best.x.toFixed(1));
+        ds.setAttribute('cy', cfg.yOf(best.sv).toFixed(1));
+        ds.setAttribute('visibility', 'visible');
+      } else {
+        ds.setAttribute('visibility', 'hidden');
+      }
+    }
+    var tip = wrap.querySelector('.chart-tip');
+    if(tip){
+      var rows = '<div class="chart-tip-date">'+esc(best.date)+'</div>'+
+                 '<div class="chart-tip-row"><span class="chart-tip-dot" style="background:'+esc(cfg.color)+'"></span>'+
+                 esc(cfg.label)+'：'+esc(fmtNum(best.v))+' '+esc(cfg.unit)+'</div>';
+      if(best.sv !== null){
+        rows += '<div class="chart-tip-row"><span class="chart-tip-dot" style="background:'+esc(cfg.secColor)+'"></span>'+
+                esc(cfg.secLabel)+'：'+esc(fmtNum(best.sv))+' '+esc(cfg.secUnit)+'</div>';
+      }
+      tip.innerHTML = rows;
+      tip.hidden = false;
+      var pct = best.x / cfg.W;
+      if(pct > 0.62){
+        tip.style.left = 'auto';
+        tip.style.right = Math.max(8, (1 - pct) * rect.width + 12) + 'px';
+      } else {
+        tip.style.right = 'auto';
+        tip.style.left = Math.max(8, pct * rect.width + 12) + 'px';
+      }
+    }
+  }
+  function clearChartHover(wrap){
+    if(!wrap) return;
+    var svg = wrap.querySelector('.macro-svg');
+    if(svg){
+      ['.xhair','.hdot-main','.hdot-sec'].forEach(function(sel){
+        var el = svg.querySelector(sel);
+        if(el) el.setAttribute('visibility', 'hidden');
+      });
+    }
+    var tip = wrap.querySelector('.chart-tip');
+    if(tip) tip.hidden = true;
+  }
+  var appEl = document.getElementById('app');
+  appEl.addEventListener('mousemove', handleChartPointer);
+  appEl.addEventListener('touchmove', handleChartPointer, {passive:true});
+  appEl.addEventListener('mouseleave', function(){
+    var wraps = appEl.querySelectorAll('.macro-chart-wrap');
+    for(var i = 0; i < wraps.length; i++) clearChartHover(wraps[i]);
+  });
+  appEl.addEventListener('mouseout', function(e){
+    var wrap = e.target.closest ? e.target.closest('.macro-chart-wrap') : null;
+    if(!wrap) return;
+    var rel = e.relatedTarget;
+    if(!rel || !wrap.contains(rel)) clearChartHover(wrap);
+  });
+
   document.addEventListener('keydown', function(e){
     if(e.key === '/' && document.activeElement !== qInput &&
        !/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){
@@ -2088,7 +2942,8 @@ mark{
       qInput.focus();
     } else if(e.key === 'Escape' && document.activeElement === qInput){
       if(qInput.value){
-        if(state.view === 'stocks') state.stockQ = '';
+        if(state.view === 'macro') state.macroQ = '';
+        else if(state.view === 'stocks') state.stockQ = '';
         else state.q = '';
         qInput.value = '';
         render();
@@ -2162,6 +3017,16 @@ def build(days: int = 30) -> Path:
     watchlist_rows = store.list_watchlist(conn, active_only=True)
     stock_rows = store.stock_items_between(conn, stock_cutoff, today.isoformat())
 
+    from .macro import store as macro_store
+    if config.MACRO_DB_PATH.exists():
+        mconn = macro_store.connect()
+        try:
+            macro_snapshot = macro_store.export_snapshot(mconn)
+        finally:
+            mconn.close()
+    else:
+        macro_snapshot = macro_store.empty_snapshot()
+
     data = {
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "total": len(rows),
@@ -2169,6 +3034,7 @@ def build(days: int = 30) -> Path:
         "headline": store.get_latest_digest(conn),
         "digests": store.digests_between(conn, cutoff, today.isoformat()),
         "days": out_days,
+        "macro": macro_snapshot,
         "stocks": {
             "watchlist": [
                 {

@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 RAW = DATA / "raw"
 DB_PATH = DATA / "policy.db"
+MACRO_DB_PATH = DATA / "macro.db"
 ARCHIVE = ROOT / "archive"
 
 UA = (

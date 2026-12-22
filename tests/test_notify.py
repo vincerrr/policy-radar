@@ -239,3 +239,35 @@ class TestMobileHtmlPush:
         res_sc = notify.push(brief, cfg={"provider": "serverchan", "key": "SCT1"})
         assert res_sc["ok"] is True
         assert res_sc["template"] == "markdown"
+
+    def test_build_push_html_macro_updates_optional_and_escaped(self):
+        # 无新发布指标时不渲染区块
+        _t0, html_none = notify.build_push_html(self.SAMPLE, macro_updates=[])
+        assert "今日新发布宏观指标" not in html_none
+        assert "新发布指标" not in html_none
+
+        macro_items = [
+            {
+                "slug": "cpi",
+                "short_name": "CPI",
+                "category": "物价",
+                "category_color": "#3b82f6",
+                "latest_date": "2026-11",
+                "latest_value_display": "0.50",
+                "unit": "%",
+                "delta_dir": "up",
+                "delta_arrow": "↑",
+                "delta_display": "+0.20 个百分点",
+                "analysis_text": "物价温和回升<script>alert(1)</script>",
+                "source_name": "国家统计局",
+                "source_url": "https://www.stats.gov.cn/sj/zxfb/",
+            }
+        ]
+        _t1, html_with = notify.build_push_html(self.SAMPLE, macro_updates=macro_items)
+        assert "新发布指标 1" in html_with
+        assert "今日新发布宏观指标" in html_with
+        assert "CPI" in html_with
+        assert "0.50" in html_with
+        assert "+0.20 个百分点" in html_with
+        assert "<script>" not in html_with
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_with

@@ -200,6 +200,7 @@ def main() -> int:
     ap.add_argument("--enrich-limit", type=int, default=60)
     ap.add_argument("--no-llm", action="store_true", help="不调大模型，只采集和分级")
     ap.add_argument("--no-stocks", action="store_true", help="跳过自选股同步")
+    ap.add_argument("--no-macro", action="store_true", help="跳过宏观经济指标同步")
     ap.add_argument("--notify", action="store_true", help="生成后推送到微信")
     args = ap.parse_args()
 
@@ -316,6 +317,20 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001
                 print(f"自选股同步失败：{type(exc).__name__}: {exc}"[:140])
 
+    macro_updates: list[dict] = []
+    if not args.no_macro:
+        from . import macro
+        print("\n同步宏观经济指标…")
+        try:
+            mres = macro.sync(no_llm=args.no_llm, cfg=cfg)
+            macro_updates = [x for x in mres.get("updated", []) if x.get("frequency") != "daily"]
+            print(
+                f"  成功 {mres['ok']} / 失败 {mres['failed']}"
+                f" / 新发布 {len(macro_updates)} / 新解读 {len(mres['analyzed'])}"
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"宏观指标同步失败：{type(exc).__name__}: {exc}"[:140])
+
     try:
         from . import site
         out_html = site.build(days=max(60, args.days))
@@ -326,7 +341,7 @@ def main() -> int:
     if args.notify:
         from . import notify
         try:
-            res = notify.push(brief)
+            res = notify.push(brief, macro_updates=macro_updates)
             state = "成功" if res.get("ok") else f"失败（{res.get('detail', '')[:80]}）"
             print(f"微信推送：{res.get('provider')} {state}")
         except Exception as exc:  # noqa: BLE001

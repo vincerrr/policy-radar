@@ -197,6 +197,7 @@ class TestDailyStocksIntegration:
 
         monkeypatch.setattr(config, "ROOT", tmp_path)
         monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+        monkeypatch.setattr(config, "MACRO_DB_PATH", tmp_path / "macro.db")
         monkeypatch.setattr(config, "RAW", tmp_path / "raw")
         monkeypatch.setattr(config, "ARCHIVE", tmp_path / "archive")
         monkeypatch.setattr(site, "OUT", tmp_path / "site" / "index.html")
@@ -209,11 +210,53 @@ class TestDailyStocksIntegration:
         called = []
         monkeypatch.setattr(stocks, "sync_stocks", lambda *a, **kw: called.append(kw) or [])
 
-        monkeypatch.setattr("sys.argv", ["daily", "--no-llm", "--no-stocks"])
+        monkeypatch.setattr("sys.argv", ["daily", "--no-llm", "--no-stocks", "--no-macro"])
         assert daily.main() == 0
         assert called == []
         assert (tmp_path / "site" / "index.html").exists()
 
-        monkeypatch.setattr("sys.argv", ["daily", "--no-llm"])
+        monkeypatch.setattr("sys.argv", ["daily", "--no-llm", "--no-macro"])
         assert daily.main() == 0
         assert len(called) == 1
+
+    def test_daily_main_syncs_macro_and_passes_non_daily_updates_to_notify(self, tmp_path, monkeypatch):
+        from policy_radar import config, macro, notify, site
+
+        monkeypatch.setattr(config, "ROOT", tmp_path)
+        monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+        monkeypatch.setattr(config, "MACRO_DB_PATH", tmp_path / "macro.db")
+        monkeypatch.setattr(config, "RAW", tmp_path / "raw")
+        monkeypatch.setattr(config, "ARCHIVE", tmp_path / "archive")
+        monkeypatch.setattr(site, "OUT", tmp_path / "site" / "index.html")
+        monkeypatch.setattr(daily, "collect", lambda conn, days: [])
+
+        sync_calls = []
+        notify_calls = []
+        monkeypatch.setattr(
+            macro,
+            "sync",
+            lambda **kw: (sync_calls.append(kw) or {
+                "ok": 2,
+                "failed": 0,
+                "analyzed": ["cpi"],
+                "updated": [
+                    {"slug": "cpi", "frequency": "monthly"},
+                    {"slug": "usd_cny", "frequency": "daily"},
+                ],
+            }),
+        )
+        monkeypatch.setattr(
+            notify,
+            "push",
+            lambda brief, **kw: (notify_calls.append(kw) or {"ok": True, "provider": "pushplus"}),
+        )
+
+        monkeypatch.setattr("sys.argv", ["daily", "--no-llm", "--no-stocks", "--no-macro"])
+        assert daily.main() == 0
+        assert sync_calls == []
+
+        monkeypatch.setattr("sys.argv", ["daily", "--no-llm", "--no-stocks", "--notify"])
+        assert daily.main() == 0
+        assert len(sync_calls) == 1
+        assert len(notify_calls) == 1
+        assert [x["slug"] for x in notify_calls[0]["macro_updates"]] == ["cpi"]

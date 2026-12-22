@@ -43,6 +43,7 @@ def conn(tmp_path, monkeypatch):
 
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(config, "MACRO_DB_PATH", tmp_path / "macro.db")
     monkeypatch.setattr(config, "RAW", tmp_path / "raw")
     monkeypatch.setattr(config, "ARCHIVE", tmp_path / "archive")
 
@@ -57,5 +58,6 @@ def tmp_db_path(tmp_path, monkeypatch):
 
     path = tmp_path / "test.db"
     monkeypatch.setattr(config, "DB_PATH", path)
+    monkeypatch.setattr(config, "MACRO_DB_PATH", tmp_path / "macro.db")
     monkeypatch.setattr(config, "RAW", tmp_path / "raw")
     return path
