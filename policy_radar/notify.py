@@ -225,6 +225,34 @@ def _load_today_macro_updates(target_date: str | None = None) -> list[dict]:
         return []
 
 
+def _load_policy_meta_by_url(urls: list[str]) -> dict[str, dict]:
+    """从 policy.db 按 url 批量读取赛道标签与一句话摘要（无库或异常时返回空）。"""
+    clean_urls = list(dict.fromkeys(u.strip() for u in urls if u and u.strip()))
+    if not clean_urls:
+        return {}
+    try:
+        if not config.DB_PATH.exists():
+            return {}
+        from . import store
+        conn = store.connect()
+        try:
+            out: dict[str, dict] = {}
+            placeholders = ",".join("?" for _ in clean_urls)
+            for row in conn.execute(
+                f"select url, topic, grade_reason from news_items where url in ({placeholders})",
+                clean_urls,
+            ):
+                out[row["url"]] = {
+                    "topic": (row["topic"] or "").strip(),
+                    "reason": (row["grade_reason"] or "").strip(),
+                }
+            return out
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _esc(s: object) -> str:
     return html_lib.escape(str(s or ""), quote=True)
 
@@ -243,11 +271,13 @@ def _trunc(text: str, max_len: int) -> str:
 
 def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                     macro_updates: list[dict] | None = None,
+                    policy_meta: dict[str, dict] | None = None,
                     site_url: str = "", max_a: int = 8) -> tuple[str, str]:
     """日报 Markdown + 新发布宏观指标 + 自选股重点动态 → 移动端内联 CSS HTML 卡片。"""
     parsed = parse_brief(brief_text)
     stocks_list = list(stock_items or [])
     macro_list = list(macro_updates or [])
+    meta_map = policy_meta or {}
     imp_stock_cnt = sum(1 for x in stocks_list if x.get("is_important"))
 
     parts: list[str] = [
@@ -303,6 +333,14 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
         )
         for it in parsed["s_items"]:
             meta_txt = " · ".join(x for x in (it.get("date"), it.get("source")) if x)
+            p_meta = meta_map.get(it.get("url") or "") or {}
+            topic = (p_meta.get("topic") or "").strip()
+            topic_html = (
+                f'<span style="display:inline-block;background:#EFF6FF;color:#1E3A8A;border:1px solid #BFDBFE;'
+                f'border-radius:5px;padding:1px 6px;font-size:10.5px;font-weight:700;margin-right:6px;">'
+                f'{_esc(topic)}</span>'
+                if topic and topic != "其他" else ""
+            )
             para_html = "".join(
                 f'<p style="margin:0 0 8px 0;font-size:14px;line-height:1.72;color:#334155;">{_esc(p)}</p>'
                 for p in (it.get("paras") or [])[:4]
@@ -319,6 +357,7 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                 '<div style="margin-bottom:6px;">'
                 '<span style="display:inline-block;background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;'
                 'border-radius:5px;padding:1px 7px;font-size:11px;font-weight:700;margin-right:6px;">S 级</span>'
+                f'{topic_html}'
                 f'<span style="font-size:12px;color:#64748B;">{_esc(meta_txt)}</span>'
                 '</div>'
                 f'<div style="font-size:15.5px;font-weight:700;line-height:1.48;color:#0F172A;margin-bottom:9px;">'
@@ -359,9 +398,18 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                 f'{_esc(d_txt)} 较上期</span>'
                 if d_txt else ""
             )
+            upd_date = (
+                m.get("updated_date")
+                or (m.get("latest_release_date") or "")[:10]
+                or (m.get("latest_created_at") or "")[:10]
+            )
+            upd_html = (
+                f'<span style="font-size:11.5px;color:#94A3B8;margin-left:6px;">更新 {_esc(upd_date)}</span>'
+                if upd_date else ""
+            )
             link_html = (
-                f'<a href="{_safe_url(m.get("source_url") or "")}" style="float:right;color:#1E3A8A;'
-                f'font-weight:600;text-decoration:none;">官方数据 ›</a>'
+                f'<a href="{_safe_url(m.get("source_url") or "")}" style="color:#1E3A8A;'
+                f'font-weight:600;text-decoration:none;white-space:nowrap;">官方数据 ›</a>'
                 if m.get("source_url") else ""
             )
             parts.append(
@@ -372,6 +420,7 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                 f'font-size:11px;font-weight:700;margin-right:6px;">{_esc(cat)}</span>'
                 f'<span style="font-size:13.5px;font-weight:700;color:#0F172A;">{_esc(short_name)}</span>'
                 f'<span style="font-size:12px;color:#64748B;margin-left:6px;">{_esc(latest_date)}</span>'
+                f'{upd_html}'
                 '</div>'
                 '<div style="line-height:1.4;">'
                 f'<span style="font-size:19px;font-weight:800;color:#0F172A;">{_esc(val_disp)}</span>'
@@ -379,9 +428,9 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                 f'{delta_html}'
                 '</div>'
                 f'{analysis_html}'
-                '<div style="font-size:11.5px;color:#64748B;margin-top:5px;">'
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#64748B;margin-top:5px;">'
                 f'<span>{_esc(m.get("source_name") or "")}</span>'
-                f'{link_html}<div style="clear:both;"></div></div></div>'
+                f'{link_html}</div></div>'
             )
         parts.append('</div>')
 
@@ -427,11 +476,11 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
                 '</div>'
                 f'<div style="font-size:14px;font-weight:600;line-height:1.5;color:#0F172A;margin-bottom:4px;">'
                 f'{_esc(_trunc(st.get("title") or "", 64))}</div>'
-                '<div style="font-size:12px;color:#64748B;">'
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#64748B;">'
                 f'<span>{_esc(pub)} · {_esc(src)}</span>'
-                f'<a href="{_safe_url(st.get("url") or "")}" style="float:right;color:#1E3A8A;font-weight:700;'
-                f'text-decoration:none;">{link_label}</a>'
-                '<div style="clear:both;"></div></div></div>'
+                f'<a href="{_safe_url(st.get("url") or "")}" style="color:#1E3A8A;font-weight:700;'
+                f'text-decoration:none;white-space:nowrap;">{link_label}</a>'
+                '</div></div>'
             )
         parts.append('</div>')
 
@@ -447,17 +496,34 @@ def build_push_html(brief_text: str, stock_items: list[dict] | None = None,
         for idx, it in enumerate(shown):
             border_top = "" if idx == 0 else "border-top:1px solid #F1F5F9;"
             short_date = (it.get("date") or "")[5:10] or (it.get("date") or "")
+            p_meta = meta_map.get(it.get("url") or "") or {}
+            topic = (p_meta.get("topic") or "").strip()
+            reason = (p_meta.get("reason") or "").strip()
+            topic_html = (
+                f'<span style="display:inline-block;background:#EFF6FF;color:#1E3A8A;border:1px solid #BFDBFE;'
+                f'border-radius:4px;padding:0 5px;font-size:10.5px;font-weight:700;margin-right:6px;">'
+                f'{_esc(topic)}</span>'
+                if topic and topic != "其他" else ""
+            )
+            reason_html = (
+                f'<div style="background:#F8FAFC;border-left:2px solid #CBD5E1;border-radius:0 5px 5px 0;'
+                f'padding:4px 8px;margin:4px 0 5px 0;font-size:12.5px;line-height:1.5;color:#334155;">'
+                f'<strong style="color:#475569;">摘要：</strong>{_esc(reason)}</div>'
+                if reason else ""
+            )
             parts.append(
                 f'<div style="{border_top}padding:9px 0;">'
                 f'<div style="font-size:13.8px;font-weight:500;line-height:1.52;color:#1E293B;margin-bottom:3px;">'
                 f'<span style="display:inline-block;background:#FFFBEB;color:#92400E;border:1px solid #FDE68A;'
                 f'border-radius:4px;padding:0 5px;font-size:11px;font-weight:700;margin-right:6px;">{_esc(short_date)}</span>'
+                f'{topic_html}'
                 f'{_esc(_trunc(it["title"], 48))}</div>'
-                '<div style="font-size:12px;color:#64748B;">'
+                f'{reason_html}'
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#64748B;">'
                 f'<span>{_esc(it["source"])}</span>'
-                f'<a href="{_safe_url(it["url"])}" style="float:right;color:#1E3A8A;font-weight:600;'
-                f'text-decoration:none;">原文 ›</a>'
-                '<div style="clear:both;"></div></div></div>'
+                f'<a href="{_safe_url(it["url"])}" style="color:#1E3A8A;font-weight:600;'
+                f'text-decoration:none;white-space:nowrap;">原文 ›</a>'
+                '</div></div>'
             )
         if omitted > 0:
             parts.append(
@@ -530,10 +596,14 @@ def _render_for_provider(text: str, cfg: dict,
     if provider == "pushplus":
         items = _load_recent_stock_items() if stock_items is None else stock_items
         m_items = _load_today_macro_updates() if macro_updates is None else macro_updates
+        parsed = parse_brief(text)
+        policy_urls = [it.get("url") or "" for it in parsed["s_items"] + parsed["a_items"]]
+        p_meta = _load_policy_meta_by_url(policy_urls)
         title, body = build_push_html(
             text,
             stock_items=items,
             macro_updates=m_items,
+            policy_meta=p_meta,
             site_url=cfg.get("site_url", ""),
         )
         return title, body, "html"

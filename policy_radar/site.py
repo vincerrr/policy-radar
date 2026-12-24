@@ -125,6 +125,7 @@ body{
   background:var(--bg);
   color:var(--text);
   font:15.5px/1.75 var(--font-sans);
+  overflow-x:clip;
   -webkit-font-smoothing:antialiased;
   text-rendering:optimizeLegibility;
 }
@@ -977,6 +978,41 @@ button,input,select{font-family:inherit}
   background:var(--border);
   margin:8px 6px;
 }
+.macro-mobile-nav{
+  display:none;
+  align-items:center;
+  gap:6px;
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  padding:2px 0 10px;
+  margin:0 0 6px;
+}
+.macro-mobile-nav::-webkit-scrollbar{display:none}
+.macro-mnav-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  flex-shrink:0;
+  padding:5px 10px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  font-size:12px;
+  font-weight:600;
+  line-height:1.1;
+  text-decoration:none;
+  white-space:nowrap;
+  box-shadow:var(--shadow-sm);
+}
+.macro-mnav-pill:hover{border-color:var(--border-strong);background:var(--surface-subtle)}
+.macro-mnav-val{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--muted-soft);
+  font-variant-numeric:tabular-nums;
+}
 @media(max-width:760px){
   .macro-cal-months{grid-template-columns:1fr}
   .macro-val-box{text-align:left}
@@ -1645,19 +1681,92 @@ mark{
   }
   .toc{display:none}
   .cal-toggle-btn{display:inline-flex}
+  .macro-mobile-nav{display:flex}
 }
 @media(max-width:600px){
-  .shell{padding:16px 14px 72px}
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .masthead{flex-direction:column;align-items:stretch}
-  .theme-btn{align-self:flex-start}
+  .shell{padding:14px 12px 72px}
+  .masthead{flex-direction:row;align-items:center;gap:10px;padding-bottom:12px}
+  .brand{gap:9px;min-width:0}
+  .brand-mark{width:34px;height:34px;border-radius:9px}
+  .brand h1{font-size:18px;gap:6px}
+  .sub{font-size:12px;margin-top:2px}
+  .theme-btn{height:34px;padding:0 10px;font-size:12px}
+  .view-bar{gap:8px;margin-top:12px}
+  .view-tabs{
+    width:100%;
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;
+  }
+  .view-tab{
+    justify-content:center;
+    height:36px;
+    padding:0 6px;
+    gap:4px;
+    font-size:12.5px;
+    white-space:nowrap;
+  }
+  .view-tab .n{height:18px;padding:0 5px;font-size:11px}
+  .cal-toggle-btn{
+    width:100%;
+    justify-content:center;
+    margin-left:0;
+    height:36px;
+    font-size:12.5px;
+  }
   .cal-drawer{max-width:100%}
-  .filter-right{min-width:100%}
-  .select-wrap,.src-select{max-width:145px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 14px}
+  .stat-card{padding:10px 12px}
+  .stat-v{font-size:19px}
+  .controls{padding:8px 0;gap:6px}
+  .chips{
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    width:100%;
+    padding-bottom:2px;
+  }
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex-shrink:0;height:32px;padding:0 10px;font-size:12.5px}
+  .filter-right{width:100%;min-width:0;gap:6px}
+  .select-wrap,.src-select{max-width:126px;height:34px;line-height:32px;font-size:12.5px}
+  .search-input{height:34px;font-size:13px}
+  .result-bar{flex-wrap:wrap;gap:6px;font-size:12px}
   .card,.card.grade-S{padding:14px 15px}
-  .headline{padding:15px 16px}
-  .headline-text{font-size:16.5px}
-  .meta a.src{margin-left:0}
+  .card h3{font-size:15px}
+  .card.grade-S h3{font-size:16px}
+  .badge,.topic-pill{padding:3px 6px;margin-right:6px;font-size:10.5px}
+  .grade-reason{font-size:12.5px;padding:6px 9px;margin:7px 0 2px}
+  .headline{padding:14px 15px;margin-bottom:14px}
+  .headline-text{font-size:16px}
+  .macro-cal-box{padding:12px;margin:8px 0 18px}
+  .macro-cal-cell{min-height:44px;padding:3px 2px}
+  .macro-cal-num{font-size:10px}
+  .macro-cal-tag{font-size:9px;padding:1px 2px;line-height:1.25}
+  .macro-card{padding:14px;margin:10px 0}
+  .macro-card-top{flex-direction:column;gap:8px;margin-bottom:10px}
+  .macro-title-row h3{font-size:15.5px}
+  .macro-period{font-size:11.5px;gap:3px 6px}
+  .macro-val-box{
+    width:100%;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:baseline;
+    gap:4px 10px;
+    text-align:left;
+    padding:8px 10px;
+    background:var(--surface-subtle);
+    border-radius:var(--radius-sm);
+  }
+  .macro-val{font-size:22px}
+  .macro-vtype,.macro-sec,.macro-delta{margin-top:0}
+  .macro-ai-box{padding:10px 12px}
+  .macro-ai-box p{font-size:13.5px;line-height:1.7}
+  .chart-tip{max-width:calc(100% - 16px);white-space:normal;font-size:11.5px;padding:5px 8px}
+}
+@media(max-width:420px){
+  .brand-en{display:none}
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -2262,8 +2371,11 @@ mark{
   function buildMacroChartSvg(ind){
     var hist = ind.history || [];
     if(hist.length < 2) return '';
-    var W = 700, H = 200;
-    var padL = 52, padR = 16, padT = 16, padB = 28;
+    var compact = window.innerWidth <= 600;
+    var W = compact ? 380 : 700, H = compact ? 185 : 200;
+    var padL = compact ? 42 : 52, padR = compact ? 10 : 16, padT = 16, padB = 28;
+    var tickFs = compact ? '11' : '10.5';
+    var baseFs = compact ? '10.5' : '10';
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var color = ind.category_color || '#3b82f6';
     var sec = (ind.secondary && ind.secondary.display === 'chart_line' && (ind.secondary.history || []).length)
@@ -2297,7 +2409,7 @@ mark{
       var gv = maxV - (span * g / 3);
       var gy = yOf(gv).toFixed(1);
       grid += '<line x1="'+padL+'" y1="'+gy+'" x2="'+(W-padR)+'" y2="'+gy+'" stroke="var(--border)" stroke-width="1"/>'+
-              '<text x="'+(padL-8)+'" y="'+(parseFloat(gy)+3.5).toFixed(1)+'" text-anchor="end" font-size="10.5" fill="var(--muted-soft)" font-family="var(--font-mono)">'+esc(fmtNum(gv))+'</text>';
+              '<text x="'+(padL-8)+'" y="'+(parseFloat(gy)+3.5).toFixed(1)+'" text-anchor="end" font-size="'+tickFs+'" fill="var(--muted-soft)" font-family="var(--font-mono)">'+esc(fmtNum(gv))+'</text>';
     }
 
     var baseLine = '';
@@ -2306,10 +2418,10 @@ mark{
       var by = yOf(bv).toFixed(1);
       var blabel = (ind.value_type === 'level_index' ? '荣枯线 ' : '基准 ') + bv;
       baseLine = '<line x1="'+padL+'" y1="'+by+'" x2="'+(W-padR)+'" y2="'+by+'" stroke="var(--muted-soft)" stroke-width="1" stroke-dasharray="4,4"/>'+
-                 '<text x="'+(padL+4)+'" y="'+(parseFloat(by)-4).toFixed(1)+'" font-size="10" fill="var(--muted-soft)">'+esc(blabel)+'</text>';
+                 '<text x="'+(padL+4)+'" y="'+(parseFloat(by)-4).toFixed(1)+'" font-size="'+baseFs+'" fill="var(--muted-soft)">'+esc(blabel)+'</text>';
     }
 
-    var tickCount = Math.min(n, 6);
+    var tickCount = Math.min(n, compact ? 4 : 6);
     var xTicks = '';
     var seenIdx = {};
     for(var ti = 0; ti < tickCount; ti++){
@@ -2320,7 +2432,7 @@ mark{
       var dLabel = hist[idx].date;
       if(dLabel.length === 10 && n > 20) dLabel = dLabel.slice(5);
       var anchor = idx === 0 ? 'start' : (idx === n - 1 ? 'end' : 'middle');
-      xTicks += '<text x="'+tx+'" y="'+(H-7)+'" text-anchor="'+anchor+'" font-size="10.5" fill="var(--muted-soft)" font-family="var(--font-mono)">'+esc(dLabel)+'</text>';
+      xTicks += '<text x="'+tx+'" y="'+(H-7)+'" text-anchor="'+anchor+'" font-size="'+tickFs+'" fill="var(--muted-soft)" font-family="var(--font-mono)">'+esc(dLabel)+'</text>';
     }
 
     var mainPts = hist.map(function(p, i){
@@ -2433,7 +2545,8 @@ mark{
              '<div class="macro-cal-wd" aria-hidden="true">'+wds+'</div>'+
              '<div class="macro-cal-grid">'+cells+'</div></div>';
     }).join('');
-    return '<details class="macro-cal-box" open><summary>'+
+    var openAttr = window.innerWidth > 640 ? ' open' : '';
+    return '<details class="macro-cal-box"'+openAttr+'><summary>'+
            '<span class="macro-cal-title">'+ICON_CAL+'<span>宏观数据发布日历（估算）</span></span>'+
            ICON_CHEVRON+'</summary>'+
            dailyHtml +
@@ -2516,6 +2629,16 @@ mark{
         '<code class="empty-cmd">python -m policy_radar.macro</code></div>';
     } else {
       var html = '';
+      if(filtered.length){
+        html += '<nav class="macro-mobile-nav" aria-label="指标快捷跳转">' +
+          filtered.map(function(it){
+            var shortV = it.latest_value_display && it.latest_value_display !== '—' ? it.latest_value_display : '';
+            return '<a class="macro-mnav-pill" href="#macro-'+esc(it.slug)+'">'+
+                   '<span>'+esc(it.short_name)+'</span>'+
+                   (shortV ? '<span class="macro-mnav-val">'+esc(shortV)+'</span>' : '')+
+                   '</a>';
+          }).join('') + '</nav>';
+      }
       if(!qRaw && state.macroFreq === 'ALL' && state.macroCat === 'ALL'){
         html += renderMacroReleaseCalendar();
       }
@@ -3015,7 +3138,13 @@ mark{
   }
   var appEl = document.getElementById('app');
   appEl.addEventListener('mousemove', handleChartPointer);
+  appEl.addEventListener('touchstart', handleChartPointer, {passive:true});
   appEl.addEventListener('touchmove', handleChartPointer, {passive:true});
+  document.addEventListener('touchstart', function(e){
+    if(e.target.closest && e.target.closest('.macro-chart-wrap[data-chart]')) return;
+    var wraps = appEl.querySelectorAll('.macro-chart-wrap');
+    for(var i = 0; i < wraps.length; i++) clearChartHover(wraps[i]);
+  }, {passive:true});
   appEl.addEventListener('mouseleave', function(){
     var wraps = appEl.querySelectorAll('.macro-chart-wrap');
     for(var i = 0; i < wraps.length; i++) clearChartHover(wraps[i]);
@@ -3025,6 +3154,18 @@ mark{
     if(!wrap) return;
     var rel = e.relatedTarget;
     if(!rel || !wrap.contains(rel)) clearChartHover(wrap);
+  });
+  var lastCompact = window.innerWidth <= 600;
+  var resizeTimer = null;
+  window.addEventListener('resize', function(){
+    if(resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){
+      var nowCompact = window.innerWidth <= 600;
+      if(nowCompact !== lastCompact){
+        lastCompact = nowCompact;
+        if(state.view === 'macro') renderMacro();
+      }
+    }, 150);
   });
 
   document.addEventListener('keydown', function(e){

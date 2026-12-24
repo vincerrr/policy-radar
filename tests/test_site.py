@@ -217,3 +217,14 @@ class TestBuild:
         assert "topic-pill" in html
         assert "grade-reason" in html
         assert "摘要：" in html
+
+    def test_mobile_responsive_markers(self, tmp_db_path, tmp_path, monkeypatch):
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+        html = site.build(days=30).read_text(encoding="utf-8")
+        for marker in (
+            ".macro-mobile-nav",
+            "touchstart",
+            "overflow-x:clip",
+            "grid-template-columns:repeat(3,minmax(0,1fr))",
+        ):
+            assert marker in html

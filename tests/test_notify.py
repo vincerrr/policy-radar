@@ -271,3 +271,40 @@ class TestMobileHtmlPush:
         assert "+0.20 个百分点" in html_with
         assert "<script>" not in html_with
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_with
+
+    def test_build_push_html_policy_meta_and_macro_updated_date(self):
+        p_meta = {
+            "https://wallstreetcn.com/livenews/1": {
+                "topic": "宏观货币",
+                "reason": "定调适度宽松",
+            },
+            "https://finance.sina.cn/1.html": {
+                "topic": "财政政策",
+                "reason": "扩大补贴范围<script>alert(2)</script>",
+            },
+        }
+        macro_items = [
+            {
+                "slug": "cpi",
+                "short_name": "CPI",
+                "category": "物价",
+                "category_color": "#3b82f6",
+                "latest_date": "2026-11",
+                "updated_date": "2026-12-24",
+                "latest_value_display": "0.50",
+                "unit": "%",
+                "source_name": "国家统计局",
+                "source_url": "https://www.stats.gov.cn/sj/zxfb/",
+            }
+        ]
+        _t, html_body = notify.build_push_html(
+            self.SAMPLE,
+            macro_updates=macro_items,
+            policy_meta=p_meta,
+        )
+        assert "宏观货币" in html_body
+        assert "财政政策" in html_body
+        assert "摘要：" in html_body
+        assert "扩大补贴范围&lt;script&gt;alert(2)&lt;/script&gt;" in html_body
+        assert "<script>" not in html_body
+        assert "更新 2026-12-24" in html_body

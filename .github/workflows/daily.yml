@@ -16,6 +16,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: daily-policy-radar
@@ -32,7 +34,7 @@ jobs:
       NOTIFY_PROVIDER: ${{ secrets.NOTIFY_PROVIDER }}
       NOTIFY_KEY: ${{ secrets.NOTIFY_KEY }}
       WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
-      SITE_URL: ${{ secrets.SITE_URL }}
+      SITE_URL: ${{ secrets.SITE_URL || 'https://vincerrr.github.io/policy-radar/' }}
 
     steps:
       - name: Checkout repository
@@ -74,6 +76,26 @@ jobs:
             echo "No changes to commit."
           fi
 
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
       - name: Check pipeline exit code
         if: steps.daily.outputs.exit_code != '0'
         run: exit "${{ steps.daily.outputs.exit_code }}"
+
+  deploy-pages:
+    needs: run-daily
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
