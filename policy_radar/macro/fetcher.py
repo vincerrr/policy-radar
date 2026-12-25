@@ -71,6 +71,25 @@ def _normalize_gdp_period(raw: str) -> str:
     return f"{year}-Q{q.strip()}"
 
 
+def _call_ak(*func_names: str):
+    """优先调用新版 AKShare 接口名，兼容旧版接口名。"""
+    ak = _ak()
+    for name in func_names:
+        fn = getattr(ak, name, None)
+        if callable(fn):
+            return fn()
+    raise AttributeError(f"akshare 中未找到可用接口: {', '.join(func_names)}")
+
+
+def _pick_col(df: Any, idx: int, names: tuple[str, ...] = ()):
+    """优先按列名匹配，均未命中时回退位置索引。"""
+    cols = list(df.columns)
+    for name in names:
+        if name in cols:
+            return name
+    return cols[idx]
+
+
 def _build_history(
     df: Any,
     *,
@@ -81,14 +100,21 @@ def _build_history(
     date_normalizer,
     tail_n: int | None = None,
     release_col_idx: int | None = None,
+    date_col_names: tuple[str, ...] = (),
+    value_col_names: tuple[str, ...] = (),
+    release_col_names: tuple[str, ...] = (),
 ) -> FetchResult:
     pd = _pd()
     if tail_n is not None:
         df = df.tail(tail_n)
 
-    date_col = df.columns[date_col_idx]
-    value_col = df.columns[value_col_idx]
-    release_col = df.columns[release_col_idx] if release_col_idx is not None else None
+    date_col = _pick_col(df, date_col_idx, date_col_names)
+    value_col = _pick_col(df, value_col_idx, value_col_names)
+    release_col = (
+        _pick_col(df, release_col_idx, release_col_names)
+        if release_col_idx is not None
+        else None
+    )
 
     history: list[IndicatorData] = []
     for _, row in df.iterrows():
@@ -165,12 +191,14 @@ def _fetch_pmi() -> FetchResult:
 
 def _fetch_industrial_production() -> FetchResult:
     return _build_history(
-        _ak().macro_china_gyzjz(),
+        _call_ak("macro_china_industrial_value_added", "macro_china_gyzjz"),
         slug="industrial_production",
         period="monthly",
         date_col_idx=0,
         value_col_idx=1,
         date_normalizer=_normalize_year_month,
+        date_col_names=("月份",),
+        value_col_names=("同比增长",),
     )
 
 
@@ -232,31 +260,36 @@ def _fetch_ppi_mom() -> FetchResult | None:
 def _get_money_supply_df():
     global _money_supply_df
     if _money_supply_df is None:
-        _money_supply_df = _ak().macro_china_money_supply()
+        _money_supply_df = _call_ak("macro_china_money_supply_em", "macro_china_money_supply")
     return _money_supply_df
 
 
 def _fetch_usd_cny() -> FetchResult:
     return _build_history(
-        _ak().currency_boc_safe(),
+        _call_ak("fx_central_parity_safe", "currency_boc_safe"),
         slug="usd_cny",
         period="daily",
         date_col_idx=0,
         value_col_idx=1,
         date_normalizer=_normalize_iso_date,
         tail_n=365,
+        date_col_names=("日期",),
+        value_col_names=("美元",),
     )
 
 
 def _fetch_lpr_1y() -> FetchResult:
     return _build_history(
-        _ak().macro_china_lpr(),
+        _call_ak("interest_rate_lpr_em", "macro_china_lpr"),
         slug="lpr_1y",
         period="monthly",
         date_col_idx=0,
         value_col_idx=1,
         date_normalizer=_normalize_iso_date,
         release_col_idx=0,
+        date_col_names=("日期", "TRADE_DATE"),
+        value_col_names=("1年期LPR", "LPR1Y"),
+        release_col_names=("日期", "TRADE_DATE"),
     )
 
 
@@ -268,6 +301,8 @@ def _fetch_m2() -> FetchResult:
         date_col_idx=0,
         value_col_idx=2,
         date_normalizer=_normalize_year_month,
+        date_col_names=("月份",),
+        value_col_names=("货币和准货币(M2)-同比增长",),
     )
 
 
@@ -279,15 +314,17 @@ def _fetch_m1() -> FetchResult:
         date_col_idx=0,
         value_col_idx=5,
         date_normalizer=_normalize_year_month,
+        date_col_names=("月份",),
+        value_col_names=("货币(M1)-同比增长",),
     )
 
 
 def _fetch_m1_m2_scissor() -> FetchResult:
     pd = _pd()
     df = _get_money_supply_df()
-    date_col = df.columns[0]
-    m2_col = df.columns[2]
-    m1_col = df.columns[5]
+    date_col = _pick_col(df, 0, ("月份",))
+    m2_col = _pick_col(df, 2, ("货币和准货币(M2)-同比增长",))
+    m1_col = _pick_col(df, 5, ("货币(M1)-同比增长",))
 
     history: list[IndicatorData] = []
     for _, row in df.iterrows():

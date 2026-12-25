@@ -156,3 +156,64 @@ class TestSync:
         assert res2["updated"] == []
         assert res2["analyzed"] == []
         assert calls["llm"] == 1
+
+
+class TestFetcherCompat:
+    def test_prefers_new_akshare_names_and_falls_back(self, monkeypatch):
+        import pandas as pd
+
+        fetcher.reset_cache()
+        called = []
+
+        class NewAk:
+            def macro_china_industrial_value_added(self):
+                called.append("new_ind")
+                return pd.DataFrame([
+                    {"月份": "2026年11月份", "同比增长": 4.8, "累计增长": 5.1, "发布时间": "2026-12-15"},
+                ])
+
+            def fx_central_parity_safe(self):
+                called.append("new_fx")
+                return pd.DataFrame([
+                    {"欧元": 750.0, "日期": "2026-12-25", "美元": 672.5},
+                ])
+
+            def interest_rate_lpr_em(self):
+                called.append("new_lpr")
+                # 乱序列顺序，验证按列名取值不会错位
+                return pd.DataFrame([
+                    {"EXTRA": "x", "5年期以上LPR": 3.5, "日期": "2026-12-21", "1年期LPR": 3.0},
+                ])
+
+            def macro_china_money_supply_em(self):
+                called.append("new_money")
+                return pd.DataFrame([
+                    {
+                        "月份": "2026年11月份",
+                        "货币和准货币(M2)-数量(亿元)": 3000000.0,
+                        "货币和准货币(M2)-同比增长": 7.1,
+                        "货币(M1)-数量(亿元)": 650000.0,
+                        "货币(M1)-同比增长": 4.2,
+                    }
+                ])
+
+        monkeypatch.setattr(fetcher, "_ak", lambda: NewAk())
+        assert fetcher.fetch_indicator("industrial_production").latest.value == 4.8
+        fx = fetcher.fetch_indicator("usd_cny").latest
+        assert fx.date == "2026-12-25" and fx.value == 672.5
+        lpr = fetcher.fetch_indicator("lpr_1y").latest
+        assert lpr.date == "2026-12-21" and lpr.value == 3.0
+        assert fetcher.fetch_indicator("m2").latest.value == 7.1
+        assert fetcher.fetch_indicator("m1").latest.value == 4.2
+        assert fetcher.fetch_indicator("m1_m2_scissor").latest.value == -2.9
+        assert called == ["new_ind", "new_fx", "new_lpr", "new_money"]
+
+        class LegacyAk:
+            def macro_china_gyzjz(self):
+                called.append("old_ind")
+                return pd.DataFrame([["2026年10月份", 4.6]])
+
+        fetcher.reset_cache()
+        monkeypatch.setattr(fetcher, "_ak", lambda: LegacyAk())
+        assert fetcher.fetch_indicator("industrial_production").latest.value == 4.6
+        assert "old_ind" in called
