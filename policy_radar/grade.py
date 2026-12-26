@@ -43,7 +43,7 @@ def grade(item) -> str:
         # 曾经按关键词判断，结果"关于调整税收政策的公告"被判成 B，等于漏掉一条政策。
         return "A"
 
-    if src == "wscn_live":
+    if src in ("wscn_live", "sina_live", "cls_live"):
         # 媒体只做发现：它快，但常常没有原文，所以永远是 A，不进 S 级。
         # S 级必须能引官方原文，否则解读就只能引一句快讯。
         return "A"

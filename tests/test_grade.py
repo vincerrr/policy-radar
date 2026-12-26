@@ -57,6 +57,8 @@ class TestGrade:
     def test_media_is_never_s(self):
         # 媒体只做发现，没有原文就不该进 S 级
         assert grade(item("wscn_live", "国务院印发《关于促进就业的意见》")) == "A"
+        assert grade(item("sina_live", "国务院印发《关于促进就业的意见》")) == "A"
+        assert grade(item("cls_live", "国务院印发《关于促进就业的意见》")) == "A"
 
 
 class TestCap:

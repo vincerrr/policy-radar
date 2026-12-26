@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import re
 import time
@@ -274,6 +275,15 @@ POLICY_WORDS = ("通知", "意见", "办法", "规定", "条例", "规划", "方
 
 WSCN_API = "https://api-one-wscn.awtmt.com/apiv1/content/lives"
 SINA_API = "https://zhibo.sina.com.cn/api/zhibo/feed"
+CLS_API = "https://www.cls.cn/v1/roll/get_roll_list"
+CLS_LEVEL_IMPORTANCE = {"A": 3, "B": 2, "C": 1}
+
+
+def _cls_sign(params: dict[str, str]) -> str:
+    """财联社 web API 签名：md5(sha1(按参数名升序拼接的 query string))。"""
+    qs = "&".join(f"{k}={v}" for k, v in sorted(params.items()))
+    sha1_hex = hashlib.sha1(qs.encode("utf-8")).hexdigest()
+    return hashlib.md5(sha1_hex.encode("utf-8")).hexdigest()
 
 # 媒体快讯里"政策"的判据：机构词 + 动作词，两个都要命中，且只看开头一段
 ORG_WORDS = ("国务院", "国常会", "部委", "央行", "人民银行", "证监会", "财政部",
@@ -559,9 +569,137 @@ class SinaLive(Source):
         return out
 
 
+class ClsLive(Source):
+    """财联社·电报 7x24 快讯。同样是媒体发现器，trust=media。"""
+
+    id = "cls_live"
+    name = "财联社·电报"
+    group = "媒体"
+    url = CLS_API
+    kind = "json"
+    MAX_PAGES = 10
+    PAGE_SIZE = 50
+    LOOKBACK_HOURS = 26
+
+    def fetch(self, client) -> list[Fetched]:
+        out: list[Fetched] = []
+        last_time: int | None = None
+        for _ in range(self.MAX_PAGES):
+            params = {
+                "app": "CailianpressWeb",
+                "os": "web",
+                "rn": str(self.PAGE_SIZE),
+                "sv": "8.4.6",
+            }
+            if last_time is not None:
+                params["last_time"] = str(last_time)
+                params["refresh_type"] = "1"
+            params["sign"] = _cls_sign(params)
+            resp = client.get(
+                self.url,
+                params=params,
+                headers={"Referer": "https://www.cls.cn/telegraph"},
+            )
+            out.append(Fetched(str(resp.url), resp.status_code, resp.content, "json"))
+            try:
+                items = resp.json()["data"]["roll_data"]
+            except (ValueError, KeyError, TypeError):
+                break
+            if not items:
+                break
+            times = []
+            for it in items:
+                try:
+                    ts = int(it.get("ctime") or 0)
+                except (TypeError, ValueError):
+                    ts = 0
+                if ts > 0:
+                    times.append(ts)
+            if not times:
+                break
+            oldest = min(times)
+            if time.time() - oldest > self.LOOKBACK_HOURS * 3600 or oldest == last_time:
+                break
+            last_time = oldest
+        return out
+
+    def _title(self, body: str) -> str:
+        m = _SINA_BRACKET.match(body)
+        if m:
+            return m.group(1).strip()
+        first = re.split(r"[。；\n]", body)[0].strip()
+        return first or body.strip()
+
+    def parse_pages(self, pages: list[str]) -> list[Link]:
+        seen: set = set()
+        out: list[Link] = []
+        for text in pages:
+            try:
+                items = json.loads(text)["data"]["roll_data"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            for it in items or []:
+                item_id = it.get("id")
+                if item_id in seen:
+                    continue
+                seen.add(item_id)
+                cal = it.get("invest_calendar")
+                is_cal = (
+                    bool(cal.get("id") or cal.get("data_id"))
+                    if isinstance(cal, dict)
+                    else bool(cal)
+                )
+                if it.get("is_ad") or it.get("is_fad") or is_cal:
+                    continue
+                raw_title = _strip_html(it.get("title") or "")
+                body = _strip_html(it.get("content") or it.get("brief") or "")
+                if len(body) < 12 and len(raw_title) < 6:
+                    continue
+                probe = f"{raw_title} {body}" if raw_title else body
+                if not is_policy_flash(probe):
+                    continue
+                title = raw_title if len(raw_title) >= 4 else self._title(body)
+                if is_repeat_title(title, out):
+                    continue
+                tags: list[str] = []
+                for s in it.get("subjects") or []:
+                    if not isinstance(s, dict):
+                        continue
+                    name = clean(s.get("subject_name"))
+                    if name and name not in tags:
+                        tags.append(name)
+                importance = CLS_LEVEL_IMPORTANCE.get(
+                    str(it.get("level") or "").upper(), 1
+                )
+                try:
+                    ts = int(it.get("ctime") or 0)
+                except (TypeError, ValueError):
+                    ts = 0
+                pub = datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts > 0 else None
+                url = (
+                    f"https://www.cls.cn/detail/{item_id}"
+                    if item_id
+                    else (it.get("shareurl") or "").strip()
+                )
+                link = Link(
+                    source_id=self.id,
+                    group=self.group,
+                    title=title,
+                    url=url,
+                    published_at=pub,
+                    trust="media",
+                    source_tags=",".join(tags[:4]),
+                    importance=importance,
+                )
+                link._full = body or raw_title
+                out.append(link)
+        return out
+
+
 SOURCES: list[Source] = [
     # 仅保留媒体源：覆盖面广（国务院/央行/财政部/发改委/证监会/商务部等），
     # 时效性高于官网；S 级条目的官方全文由后续按需搜索补全。
     WscnLive(),
     SinaLive(),
+    ClsLive(),
 ]

@@ -8,6 +8,7 @@ import re
 import pytest
 
 from policy_radar.sources import (
+    ClsLive,
     GenericList,
     GovZuixin,
     MofPolicy,
@@ -15,6 +16,7 @@ from policy_radar.sources import (
     PbcOmo,
     SinaLive,
     WscnLive,
+    _cls_sign,
     date_from_text,
     date_from_url,
 )
@@ -315,3 +317,121 @@ class TestSinaLive:
         assert items[0].source_tags == "央行,焦点,市场"
         assert items[0].importance == 2
         assert items[0].url == "https://finance.sina.com.cn/roll/doc-3.shtml"
+
+
+class TestClsLive:
+    def test_sign_is_deterministic_sha1_then_md5(self):
+        import hashlib
+
+        params = {"os": "web", "app": "CailianpressWeb", "rn": "50", "sv": "8.4.6"}
+        expected_qs = "app=CailianpressWeb&os=web&rn=50&sv=8.4.6"
+        expected = hashlib.md5(
+            hashlib.sha1(expected_qs.encode("utf-8")).hexdigest().encode("utf-8")
+        ).hexdigest()
+        assert _cls_sign(params) == expected
+        # 顺序无关
+        assert _cls_sign(dict(reversed(list(params.items())))) == expected
+
+    def test_filters_ads_calendar_and_noise_and_extracts_fields(self):
+        from datetime import datetime
+
+        ts = int(datetime(2026, 12, 26, 10, 0, 0).timestamp())
+        payload = json.dumps({
+            "errno": 0,
+            "data": {"roll_data": [
+                {"id": 1, "ctime": ts, "level": "B", "is_ad": 1,
+                 "title": "国务院印发广告测试意见",
+                 "content": "国务院印发广告测试意见，这是广告。"},
+                {"id": 2, "ctime": ts, "level": "A", "invest_calendar": {"id": 9},
+                 "title": "美联储公布利率决议",
+                 "content": "美联储公布利率决议，维持利率不变。"},
+                {"id": 3, "ctime": ts, "level": "C",
+                 "title": "某公司涨停",
+                 "content": "某公司股票涨停，机构买入。"},
+                {"id": 4, "ctime": ts, "level": "A",
+                 "invest_calendar": {"id": 0, "data_id": 0},
+                 "title": "央行宣布降准0.5个百分点",
+                 "content": "【央行宣布降准0.5个百分点】财联社12月26日电，中国人民银行决定下调存款准备金率0.5个百分点。",
+                 "subjects": [{"subject_name": "央行"}, {"subject_name": "宏观"}, {"subject_name": "央行"}],
+                 "shareurl": "https://api3.cls.cn/share/article/4"},
+                {"id": 5, "ctime": ts, "level": "B",
+                 "title": "财政部印发消费补贴方案",
+                 "content": "财政部出台以旧换新补贴实施细则，扩大支持范围。",
+                 "subjects": [{"subject_name": "消费"}]},
+                {"id": 6, "ctime": ts, "level": "C",
+                 "title": "工信部发布算力试点通知",
+                 "content": "工信部发布算力基础设施建设试点名单通知。",
+                 "subjects": []},
+            ]},
+        }, ensure_ascii=False)
+        items = ClsLive().parse_pages([payload])
+        assert len(items) == 3
+        assert items[0].source_id == "cls_live"
+        assert items[0].trust == "media"
+        assert items[0].title == "央行宣布降准0.5个百分点"
+        assert items[0].published_at == "2026-12-26"
+        assert items[0].url == "https://www.cls.cn/detail/4"
+        assert items[0].source_tags == "央行,宏观"
+        assert items[0].importance == 3
+        assert "下调存款准备金率0.5个百分点" in items[0]._full
+        assert items[1].importance == 2
+        assert items[2].importance == 1
+
+    def test_title_fallback_and_cross_page_dedup(self):
+        ts = 1798269091
+        page1 = json.dumps({"data": {"roll_data": [
+            {"id": 10, "ctime": ts, "level": "C", "title": "",
+             "content": "【国务院印发促进消费意见】国务院印发意见，部署扩大内需举措。"},
+            {"id": 11, "ctime": ts, "level": "C", "title": "",
+             "content": "发改委发布新能源并网试点方案。后续细则待出。"},
+        ]}}, ensure_ascii=False)
+        page2 = json.dumps({"data": {"roll_data": [
+            {"id": 10, "ctime": ts, "level": "C", "title": "",
+             "content": "【国务院印发促进消费意见】国务院印发意见，部署扩大内需举措。"},
+        ]}}, ensure_ascii=False)
+        items = ClsLive().parse_pages([page1, page2])
+        assert len(items) == 2
+        assert items[0].title == "国务院印发促进消费意见"
+        assert items[1].title == "发改委发布新能源并网试点方案"
+
+    def test_fetch_paginates_with_refresh_type_and_sign(self):
+        import time as _time
+
+        now = int(_time.time())
+        calls: list[dict] = []
+
+        class FakeResp:
+            def __init__(self, url: str, body: dict):
+                self.url = url
+                self.status_code = 200
+                self.content = json.dumps(body).encode("utf-8")
+
+            def json(self):
+                return json.loads(self.content.decode("utf-8"))
+
+        class FakeClient:
+            def get(self, url, params=None, headers=None):
+                calls.append({"url": url, "params": dict(params or {}), "headers": dict(headers or {})})
+                if len(calls) == 1:
+                    return FakeResp(url, {"data": {"roll_data": [
+                        {"id": 1, "ctime": now - 100},
+                        {"id": 2, "ctime": now - 3600},
+                    ]}})
+                return FakeResp(url, {"data": {"roll_data": [
+                    {"id": 3, "ctime": now - 30 * 3600},
+                ]}})
+
+        fetched = ClsLive().fetch(FakeClient())
+        assert len(fetched) == 2
+        assert len(calls) == 2
+        # 第 1 页无 last_time，但带 sign 和 Referer
+        assert "last_time" not in calls[0]["params"]
+        assert "refresh_type" not in calls[0]["params"]
+        assert calls[0]["headers"]["Referer"] == "https://www.cls.cn/telegraph"
+        p0_raw = {k: v for k, v in calls[0]["params"].items() if k != "sign"}
+        assert calls[0]["params"]["sign"] == _cls_sign(p0_raw)
+        # 第 2 页带 refresh_type=1、last_time=上一页最小 ctime 和对应 sign
+        assert calls[1]["params"]["refresh_type"] == "1"
+        assert calls[1]["params"]["last_time"] == str(now - 3600)
+        p1_raw = {k: v for k, v in calls[1]["params"].items() if k != "sign"}
+        assert calls[1]["params"]["sign"] == _cls_sign(p1_raw)
