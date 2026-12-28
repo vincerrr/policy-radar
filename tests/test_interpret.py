@@ -197,3 +197,66 @@ class TestLoadLlmConfig:
             "model": "k3",
             "base": "https://api.kimi.com/coding/v1",
         }
+
+
+class TestMakeHeadline:
+    def test_select_headline_a_items_ranks_and_caps(self):
+        from policy_radar.interpret import select_headline_a_items
+
+        items = [
+            {"id": 1, "title": "普通媒体", "importance": 0, "trust": "media", "grade_reason": "", "published_at": "2026-12-28"},
+            {"id": 2, "title": "有摘要媒体", "importance": 0, "trust": "media", "grade_reason": "利好算力", "published_at": "2026-12-28"},
+            {"id": 3, "title": "官方政策", "importance": 0, "trust": "official", "grade_reason": "", "published_at": "2026-12-28"},
+            {"id": 4, "title": "高重要度快讯", "importance": 2, "trust": "media", "grade_reason": "", "published_at": "2026-12-28"},
+        ]
+        selected = select_headline_a_items(items, limit=3)
+        assert [x["id"] for x in selected] == [4, 3, 2]
+
+    def test_make_headline_tier_a_uses_a_prompt_and_sets_basis(self, monkeypatch):
+        from policy_radar import interpret
+
+        seen = {}
+
+        def fake_call(cfg, system, user, max_tokens=500):
+            seen["system"] = system
+            seen["user"] = user
+            return '{"headline": "央行表态延续适度宽松取向", "why": "重点关注后续降准降息节奏。"}', {}
+
+        monkeypatch.setattr(interpret, "call_llm", fake_call)
+        items = [
+            {
+                "id": 10,
+                "title": "央行例会强调实施适度宽松货币政策",
+                "topic": "宏观货币",
+                "source_name": "华尔街见闻·直播",
+                "published_at": "2026-12-28",
+                "grade_reason": "延续宽松基调，关注降准窗口",
+                "body": "中国人民银行货币政策委员会召开例会，强调择机降准降息。",
+                "trust": "media",
+                "importance": 2,
+            }
+        ]
+        data, _usage = interpret.make_headline({"key": "k"}, items, tier="A")
+        assert seen["system"] == interpret.HEADLINE_A_SYSTEM
+        assert "【宏观货币】央行例会强调实施适度宽松货币政策" in seen["user"]
+        assert "摘要：延续宽松基调，关注降准窗口" in seen["user"]
+        assert "择机降准降息" in seen["user"]
+        assert data["basis"] == "A"
+        assert data["headline"] == "央行表态延续适度宽松取向"
+
+    def test_make_headline_tier_s_preserves_brief_behavior(self, monkeypatch):
+        from policy_radar import interpret
+
+        seen = {}
+
+        def fake_call(cfg, system, user, max_tokens=500):
+            seen["system"] = system
+            seen["user"] = user
+            return '{"headline": "国务院印发新规", "why": "影响全行业。"}', {}
+
+        monkeypatch.setattr(interpret, "call_llm", fake_call)
+        items = [{"id": 1, "title": "重磅意见"}]
+        data, _usage = interpret.make_headline({"key": "k"}, items, briefs={1: "完整解读内容"})
+        assert seen["system"] == interpret.HEADLINE_SYSTEM
+        assert "完整解读内容" in seen["user"]
+        assert data["basis"] == "S"

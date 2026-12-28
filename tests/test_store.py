@@ -133,6 +133,14 @@ class TestDigest:
         store.save_digest(conn, "2026-10-23", "a", "不是 JSON")
         assert store.get_digest_for_date(conn, "2026-10-23") is None
 
+    def test_get_latest_digest_entry_returns_date_and_payload(self, conn):
+        assert store.get_latest_digest_entry(conn) == (None, None)
+        store.save_digest(conn, "2026-12-27", "a", '{"headline": "旧判断", "basis": "A"}')
+        store.save_digest(conn, "2026-12-28", "b", '{"headline": "新判断", "basis": "A"}')
+        d, payload = store.get_latest_digest_entry(conn)
+        assert d == "2026-12-28"
+        assert payload == {"headline": "新判断", "basis": "A"}
+
 
 class TestMigration:
     def test_legacy_table_gets_new_columns(self, tmp_db_path):

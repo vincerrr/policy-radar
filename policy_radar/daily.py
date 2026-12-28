@@ -200,6 +200,96 @@ def render(conn, results: list[dict], days: int, graded: list, briefs: dict,
     return _join(out)
 
 
+def _parse_digest_json(raw: str | None) -> dict | None:
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if isinstance(parsed, dict) and (parsed.get("headline") or "").strip():
+        return parsed
+    return None
+
+
+def _item_pub_date(it) -> str:
+    val = it["published_at"] if not isinstance(it, dict) else it.get("published_at")
+    return (val or "")[:10]
+
+
+def generate_daily_headline(conn, cfg: dict | None, day_str: str,
+                            graded: list, briefs: dict,
+                            quiet: bool = False) -> dict:
+    """按日生成核心判断：当日有 S 级解读用 S 级，否则用当日 A 级精选兜底。"""
+    from . import interpret
+
+    if not cfg or not day_str:
+        return {}
+    day_s = [
+        it for it, g in graded
+        if g == "S" and _item_pub_date(it) == day_str and (briefs.get(it["id"]) or "").strip()
+    ]
+    day_a = [
+        it for it, g in graded
+        if g == "A" and _item_pub_date(it) == day_str
+    ]
+    if day_s:
+        tier = "S"
+        pool = sorted(day_s, key=lambda x: x["id"])
+        fp_src = "S|" + "|".join(str(it["id"]) for it in pool) + "|" + interpret.BRIEF_VERSION
+    elif day_a:
+        tier = "A"
+        pool = interpret.select_headline_a_items(day_a)
+        fp_src = "A|" + "|".join(str(it["id"]) for it in pool) + "|" + interpret.HEADLINE_A_VERSION
+    else:
+        return {}
+
+    fingerprint = hashlib.sha1(fp_src.encode()).hexdigest()[:12]
+    cached = _parse_digest_json(store.get_digest(conn, day_str, fingerprint))
+    if cached:
+        if not quiet:
+            print(f"一句话判断（{day_str} · {tier} 级）：命中缓存")
+        return cached
+    try:
+        headline, _usage = interpret.make_headline(
+            cfg, pool, briefs if tier == "S" else None, tier=tier
+        )
+        if isinstance(headline, dict) and (headline.get("headline") or "").strip():
+            headline.setdefault("basis", tier)
+            store.save_digest(conn, day_str, fingerprint,
+                              json.dumps(headline, ensure_ascii=False))
+            if not quiet:
+                print(f"一句话判断（{day_str} · {tier} 级）：{headline.get('headline', '')[:44]}")
+            return headline
+    except Exception as exc:  # noqa: BLE001
+        if not quiet:
+            print(f"一句话判断失败（{day_str} · {tier} 级）：{type(exc).__name__}: {exc}"[:110])
+    return {}
+
+
+def backfill_missing_headlines(conn, cfg: dict | None, graded: list, briefs: dict,
+                               exclude_day: str | None = None,
+                               quiet: bool = False) -> int:
+    """补齐回看窗口内尚无核心判断且存在 S/A 级条目的历史日期。"""
+    if not cfg:
+        return 0
+    days = sorted(
+        {
+            d for it, g in graded
+            if g in ("S", "A") and len((d := _item_pub_date(it))) == 10 and d != exclude_day
+        },
+        reverse=True,
+    )
+    filled = 0
+    for d in days:
+        if store.get_digest_for_date(conn, d):
+            continue
+        res = generate_daily_headline(conn, cfg, d, graded, briefs, quiet=quiet)
+        if res.get("headline"):
+            filled += 1
+    return filled
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="政策雷达 · 每日采集")
     ap.add_argument("--days", type=int, default=config.LOOKBACK_DAYS)
@@ -279,25 +369,14 @@ def main() -> int:
     elif need:
         print("已跳过解读（--no-llm）")
 
-    # 一句话判断：跨条汇总，S 级集合没变就复用
-    headline: dict = {}
-    s_items = [it for it, g in graded if g == "S"]
-    if cfg and s_items and any(briefs.get(it["id"]) for it in s_items):
-        fingerprint = hashlib.sha1(
-            ("|".join(str(it["id"]) for it in s_items) + interpret.BRIEF_VERSION).encode()
-        ).hexdigest()[:12]
-        cached = store.get_digest(conn, today.isoformat(), fingerprint)
-        if cached:
-            headline = json.loads(cached)
-            print("一句话判断：命中缓存")
-        else:
-            try:
-                headline, _usage = interpret.make_headline(cfg, s_items, briefs)
-                store.save_digest(conn, today.isoformat(), fingerprint,
-                                  json.dumps(headline, ensure_ascii=False))
-                print(f"一句话判断：{headline.get('headline', '')[:44]}")
-            except Exception as exc:  # noqa: BLE001
-                print(f"一句话判断失败：{type(exc).__name__}: {exc}"[:110])
+    # 一句话判断：当日有 S 级用 S 级解读，无 S 级用当日 A 级精选兜底；并补齐窗口内缺失日期
+    headline = generate_daily_headline(conn, cfg, today.isoformat(), graded, briefs)
+    if cfg:
+        filled = backfill_missing_headlines(
+            conn, cfg, graded, briefs, exclude_day=today.isoformat()
+        )
+        if filled:
+            print(f"已补齐 {filled} 天历史核心判断")
 
     text = render(conn, results, args.days, graded, briefs, headline)
 

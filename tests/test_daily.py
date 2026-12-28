@@ -260,3 +260,77 @@ class TestDailyStocksIntegration:
         assert len(sync_calls) == 1
         assert len(notify_calls) == 1
         assert [x["slug"] for x in notify_calls[0]["macro_updates"]] == ["cpi"]
+
+
+class TestDailyHeadlineCoverage:
+    def test_generate_daily_headline_prefers_s_falls_back_to_a_and_skips_empty_day(
+        self, conn, monkeypatch
+    ):
+        from policy_radar import interpret
+
+        calls = []
+
+        def fake_make_headline(cfg, items, briefs=None, max_chars=1200, tier="S", max_a_items=12):
+            calls.append((tier, [x["id"] for x in items]))
+            return {"headline": f"{tier}级核心判断", "why": "理由", "basis": tier}, {}
+
+        monkeypatch.setattr(interpret, "make_headline", fake_make_headline)
+
+        s_day = "2026-12-26"
+        a_day = "2026-12-27"
+        b_day = "2026-12-28"
+        store.upsert_news(conn, "政府网", [
+            Link("gov_zuixin", "国务院", "重磅S政策", "https://example.com/s", s_day),
+            Link("wscn_live", "媒体", "重点A快讯", "https://example.com/a", a_day, trust="media"),
+            Link("wscn_live", "媒体", "例行B公告", "https://example.com/b", b_day, trust="media"),
+        ])
+        rows = {r["url"]: r for r in conn.execute("select * from news_items").fetchall()}
+        s_row = rows["https://example.com/s"]
+        a_row = rows["https://example.com/a"]
+        b_row = rows["https://example.com/b"]
+        graded = [(s_row, "S"), (a_row, "A"), (b_row, "B")]
+        briefs = {s_row["id"]: "这是S级完整解读。"}
+
+        # S 级优先
+        res_s = daily.generate_daily_headline(conn, {"key": "k"}, s_day, graded, briefs, quiet=True)
+        assert res_s["basis"] == "S"
+        assert res_s["headline"] == "S级核心判断"
+
+        # 无 S 级时用当日 A 级兜底，且重复调用命中缓存
+        res_a1 = daily.generate_daily_headline(conn, {"key": "k"}, a_day, graded, briefs, quiet=True)
+        res_a2 = daily.generate_daily_headline(conn, {"key": "k"}, a_day, graded, briefs, quiet=True)
+        assert res_a1["basis"] == "A"
+        assert res_a2 == res_a1
+        assert len([c for c in calls if c[0] == "A"]) == 1
+
+        # 仅 B 级日期返回空，不复用历史
+        res_b = daily.generate_daily_headline(conn, {"key": "k"}, b_day, graded, briefs, quiet=True)
+        assert res_b == {}
+
+    def test_backfill_missing_headlines_fills_only_uncovered_days(self, conn, monkeypatch):
+        from policy_radar import interpret
+
+        called_days = []
+
+        def fake_make_headline(cfg, items, briefs=None, max_chars=1200, tier="S", max_a_items=12):
+            called_days.append(items[0]["published_at"][:10])
+            return {"headline": f"{items[0]['published_at'][:10]} 判断", "why": "理由", "basis": tier}, {}
+
+        monkeypatch.setattr(interpret, "make_headline", fake_make_headline)
+
+        d1, d2, d3 = "2026-12-25", "2026-12-26", "2026-12-27"
+        store.upsert_news(conn, "媒体", [
+            Link("wscn_live", "媒体", "政策1", "https://example.com/1", d1, trust="media"),
+            Link("wscn_live", "媒体", "政策2", "https://example.com/2", d2, trust="media"),
+            Link("wscn_live", "媒体", "政策3", "https://example.com/3", d3, trust="media"),
+        ])
+        rows = conn.execute("select * from news_items order by published_at").fetchall()
+        graded = [(r, "A") for r in rows]
+        store.save_digest(conn, d2, "exists", '{"headline": "已有判断", "basis": "A"}')
+
+        filled = daily.backfill_missing_headlines(conn, {"key": "k"}, graded, {}, exclude_day=d3, quiet=True)
+        assert filled == 1
+        assert called_days == [d1]
+        assert store.get_digest_for_date(conn, d1)["headline"] == f"{d1} 判断"
+        assert store.get_digest_for_date(conn, d2)["headline"] == "已有判断"
+        assert store.get_digest_for_date(conn, d3) is None

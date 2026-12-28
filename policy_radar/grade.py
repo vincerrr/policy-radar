@@ -232,7 +232,7 @@ def grade_with_llm(items: list, cfg: dict | None,
 
 def regrade_db(conn, days: int = 60, cfg: dict | None = None,
                only_kept: bool = False) -> dict:
-    """按新标准分天重评历史入库条目，清理无 S 级日期的旧核心判断。"""
+    """按新标准分天重评历史入库条目，清理无 S/A 级或已降级日期的过期核心判断。"""
     from collections import Counter, defaultdict
     from datetime import date, timedelta
 
@@ -261,6 +261,7 @@ def regrade_db(conn, days: int = 60, cfg: dict | None = None,
         day_rows = by_day[day_key]
         graded = grade_with_llm_meta(day_rows, llm_cfg, only_ungraded=False)
         day_s = 0
+        day_a = 0
         for it, g, meta in graded:
             store.set_grade(
                 conn,
@@ -273,13 +274,37 @@ def regrade_db(conn, days: int = 60, cfg: dict | None = None,
             if g == "S":
                 day_s += 1
                 kept_s.append((day_key, it["title"]))
-        if day_s == 0 and day_key != "未知":
-            cur = conn.execute("delete from daily_digests where run_date = ?", (day_key,))
-            if cur.rowcount:
-                cleared_digests += cur.rowcount
-                conn.commit()
+            elif g == "A":
+                day_a += 1
+        if day_key != "未知":
+            if day_s == 0 and day_a == 0:
+                cur = conn.execute("delete from daily_digests where run_date = ?", (day_key,))
+                if cur.rowcount:
+                    cleared_digests += cur.rowcount
+                    conn.commit()
+            elif day_s == 0 and day_a > 0:
+                import json as _json
+                stale_fps = []
+                for fp, out in conn.execute(
+                    "select fingerprint, output from daily_digests where run_date = ?",
+                    (day_key,),
+                ).fetchall():
+                    try:
+                        parsed = _json.loads(out or "")
+                    except (ValueError, TypeError):
+                        parsed = {}
+                    if not isinstance(parsed, dict) or parsed.get("basis") != "A":
+                        stale_fps.append(fp)
+                for fp in stale_fps:
+                    conn.execute(
+                        "delete from daily_digests where run_date = ? and fingerprint = ?",
+                        (day_key, fp),
+                    )
+                    cleared_digests += 1
+                if stale_fps:
+                    conn.commit()
         print(f"  [{day_key}] {len(day_rows):3d} 条 -> "
-              f"S {day_s} / A {sum(1 for _i, g, _m in graded if g == 'A')} "
+              f"S {day_s} / A {day_a} "
               f"/ B {sum(1 for _i, g, _m in graded if g == 'B')} "
               f"/ D {sum(1 for _i, g, _m in graded if g == 'D')}")
 

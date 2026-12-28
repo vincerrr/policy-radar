@@ -202,6 +202,8 @@ QUOTE_RE = re.compile(r"[“\"「]([^”\"」]{2,})[”\"」]")
 
 
 HEADLINE_VERSION = "headline-v1"
+HEADLINE_A_VERSION = "headline-a-v1"
+MAX_HEADLINE_A = 12
 
 HEADLINE_SYSTEM = """你是财经政策编辑。读者只有 5 分钟。
 
@@ -214,19 +216,83 @@ HEADLINE_SYSTEM = """你是财经政策编辑。读者只有 5 分钟。
 4. why 给一到两句补充：为什么它重要、影响谁。
 5. 只输出 JSON：{"headline": "...", "why": "..."}"""
 
+HEADLINE_A_SYSTEM = """你是财经政策编辑。读者只有 5 分钟。
 
-def make_headline(cfg: dict, items, briefs: dict,
-                  max_chars: int = 1200) -> tuple[dict, dict]:
-    """跨条汇总：给 S 级出的一句话判断。"""
+今天没有最高级别的 S 级重磅政策，以下是今天筛选出的 A 级重点政策与快讯。
+请从中提炼今天最值得注意的变化，用一句话（40-70 字）输出每日核心判断。
+
+要求：
+1. 只依据给定材料，不引入外部信息，不夸大政策级别（不要把部委表态、地方试点或吹风写成重磅落地）。
+2. 一句话说清"变了什么 + 往哪个方向"，不要罗列条数，不要"今日多部门发布"这类废话。
+3. 如果这些内容没有共同主线，就挑影响最大、确定性最高的那一条说，不要硬凑成一个主题。
+4. why 给一到两句补充：为什么它值得关注、影响哪些行业或主体，以及后续需要盯什么。
+5. 只输出 JSON：{"headline": "...", "why": "..."}"""
+
+
+def _item_field(it, key: str, default=""):
+    if isinstance(it, dict):
+        return it.get(key, default)
+    try:
+        return it[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
+def select_headline_a_items(items, limit: int = MAX_HEADLINE_A) -> list:
+    """从当天 A 级条目中按重要度与来源权威性选出前 N 条供每日核心判断汇总。"""
+    def _rank(it):
+        return (
+            int(_item_field(it, "importance", 0) or 0),
+            1 if _item_field(it, "trust", "") == "official" else 0,
+            1 if str(_item_field(it, "grade_reason", "") or "").strip() else 0,
+            str(_item_field(it, "published_at", "") or ""),
+            int(_item_field(it, "id", 0) or 0),
+        )
+
+    return sorted(items, key=_rank, reverse=True)[:limit]
+
+
+def make_headline(cfg: dict, items, briefs: dict | None = None,
+                  max_chars: int = 1200, tier: str = "S",
+                  max_a_items: int = MAX_HEADLINE_A) -> tuple[dict, dict]:
+    """跨条汇总：S 级优先，无 S 级时可传 tier="A" 基于 A 级精选生成每日核心判断。"""
     blocks = []
-    for it in items:
-        text = (briefs.get(it["id"]) or "").strip()[:max_chars]
-        if text:
-            blocks.append(f"【{it['title']}】\n{text}")
+    if tier == "A":
+        selected = select_headline_a_items(items, limit=max_a_items)
+        for it in selected:
+            title = str(_item_field(it, "title", "") or "").strip()
+            if not title:
+                continue
+            topic = str(_item_field(it, "topic", "") or "").strip()
+            source = str(_item_field(it, "source_name", "") or "").strip()
+            pub = str(_item_field(it, "published_at", "") or "").strip()
+            reason = str(_item_field(it, "grade_reason", "") or "").strip()
+            body = str(_item_field(it, "body", "") or "").strip()
+            head = f"【{topic}】{title}" if topic else f"【{title}】"
+            lines = [head]
+            meta = " · ".join(x for x in (source, pub) if x)
+            if meta:
+                lines.append(meta)
+            if reason:
+                lines.append(f"摘要：{reason}")
+            if body and body != title:
+                lines.append(body[:360])
+            blocks.append("\n".join(lines))
+        system = HEADLINE_A_SYSTEM
+    else:
+        brief_map = briefs or {}
+        for it in items:
+            text = (brief_map.get(it["id"]) or "").strip()[:max_chars]
+            if text:
+                blocks.append(f"【{it['title']}】\n{text}")
+        system = HEADLINE_SYSTEM
     if not blocks:
         return {"headline": "", "why": ""}, {}
-    content, usage = call_llm(cfg, HEADLINE_SYSTEM, "\n\n".join(blocks), max_tokens=500)
-    return parse_json(content), usage
+    content, usage = call_llm(cfg, system, "\n\n".join(blocks), max_tokens=500)
+    data = parse_json(content)
+    if isinstance(data, dict) and str(data.get("headline") or "").strip():
+        data["basis"] = tier
+    return data, usage
 
 
 def verify_quotes(text: str, body: str) -> dict:

@@ -1048,6 +1048,19 @@ button,input,select{font-family:inherit}
   text-transform:uppercase;
   margin-bottom:8px;
 }
+.headline-basis{
+  display:inline-flex;
+  align-items:center;
+  padding:1px 7px;
+  border-radius:999px;
+  border:1px solid rgba(203,213,225,.28);
+  background:rgba(148,163,184,.14);
+  color:var(--hero-muted);
+  font-size:10.5px;
+  font-weight:600;
+  letter-spacing:.02em;
+  text-transform:none;
+}
 .headline-text{
   font-family:var(--font-serif);
   font-size:18px;
@@ -2209,11 +2222,15 @@ mark{
       kicker = mmdd(state.date) + ' 核心判断';
     } else {
       h = D.headline || null;
+      if(D.headline_date) kicker = mmdd(D.headline_date) + ' 核心判断';
     }
     if(h && h.headline){
+      var basisPill = h.basis === 'A'
+        ? '<span class="headline-basis">A 级精选</span>'
+        : '';
       box.innerHTML =
         '<section class="headline" aria-label="'+esc(kicker)+'">'+
-        '<div class="headline-kicker">'+ICON_SPARK+'<span>'+esc(kicker)+'</span></div>'+
+        '<div class="headline-kicker">'+ICON_SPARK+'<span>'+esc(kicker)+'</span>'+basisPill+'</div>'+
         '<p class="headline-text">'+esc(h.headline)+'</p>'+
         (h.why ? '<p class="headline-why">'+esc(h.why)+'</p>' : '')+
         '</section>';
@@ -3303,11 +3320,13 @@ def build(days: int = 30) -> Path:
     else:
         macro_snapshot = macro_store.empty_snapshot()
 
+    headline_date, latest_headline = store.get_latest_digest_entry(conn)
     data = {
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "total": visible_count,
         "days_count": days,
-        "headline": store.get_latest_digest(conn),
+        "headline": latest_headline,
+        "headline_date": headline_date,
         "digests": store.digests_between(conn, cutoff, today.isoformat()),
         "days": out_days,
         "macro": macro_snapshot,

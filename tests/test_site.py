@@ -235,3 +235,21 @@ class TestBuild:
         for marker in ("body-collapsible", "body-preview", "body-full", "body-toggle", "收起全文"):
             assert marker in html
         assert '<details class="more">' not in html
+
+    def test_headline_exports_date_and_a_basis_marker(self, tmp_db_path, tmp_path, monkeypatch):
+        conn = store.connect()
+        day = _days_ago(1)
+        seed(conn, title="A级精选政策", grade="A", day=day)
+        store.save_digest(
+            conn,
+            day,
+            "fp-a",
+            json.dumps({"headline": "基于A级的核心判断", "why": "关注落地。", "basis": "A"}, ensure_ascii=False),
+        )
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+        html = site.build(days=30).read_text(encoding="utf-8")
+        data = extract_data(html)
+        assert data["headline_date"] == day
+        assert data["headline"]["basis"] == "A"
+        assert "headline-basis" in html
+        assert "A 级精选" in html

@@ -220,3 +220,44 @@ class TestGradeWithLLM:
         saved = store.get_item(conn, it["id"])
         assert saved["topic"] == "宏观货币"
         assert saved["grade_reason"] == "LPR下调10bp，直接降低实体融资成本"
+
+    def test_regrade_clears_stale_s_digest_when_demoted_to_a_and_keeps_a_digest(self, conn, monkeypatch):
+        import json as _json
+        from datetime import date, timedelta
+        from policy_radar.grade import regrade_db
+
+        d_demoted = (date.today() - timedelta(days=1)).isoformat()
+        d_keep_a = (date.today() - timedelta(days=2)).isoformat()
+        d_empty = (date.today() - timedelta(days=3)).isoformat()
+
+        l1 = Link("wscn_live", "媒体", "政策一", "https://example.com/1", d_demoted, trust="media")
+        l2 = Link("wscn_live", "媒体", "政策二", "https://example.com/2", d_keep_a, trust="media")
+        l3 = Link("wscn_live", "媒体", "噪音三", "https://example.com/3", d_empty, trust="media")
+        store.upsert_news(conn, "华尔街见闻·直播", [l1, l2, l3])
+        r1 = conn.execute("select id from news_items where url=?", (l1.url,)).fetchone()["id"]
+        r2 = conn.execute("select id from news_items where url=?", (l2.url,)).fetchone()["id"]
+        r3 = conn.execute("select id from news_items where url=?", (l3.url,)).fetchone()["id"]
+
+        # d_demoted 有旧 S 级判断（无 basis 或 basis="S"）和一条有效 A 级判断
+        store.save_digest(conn, d_demoted, "old-s", _json.dumps({"headline": "旧S判断"}))
+        store.save_digest(conn, d_demoted, "valid-a", _json.dumps({"headline": "新A判断", "basis": "A"}))
+        store.save_digest(conn, d_keep_a, "only-a", _json.dumps({"headline": "保留A判断", "basis": "A"}))
+        store.save_digest(conn, d_empty, "stale-empty", _json.dumps({"headline": "应清理"}))
+
+        def fake_call(cfg, sys_prompt, user_prompt, **kw):
+            items_out = []
+            if f"id={r1}" in user_prompt:
+                items_out.append({"id": r1, "is_relevant_policy": True, "impact": 4})
+            if f"id={r2}" in user_prompt:
+                items_out.append({"id": r2, "is_relevant_policy": True, "impact": 4})
+            if f"id={r3}" in user_prompt:
+                items_out.append({"id": r3, "is_relevant_policy": False, "impact": 1})
+            return _json.dumps({"items": items_out}), {}
+
+        monkeypatch.setattr(interpret, "call_llm", fake_call)
+        res = regrade_db(conn, days=7, cfg={"key": "k"})
+        assert res["cleared_digests"] == 2
+        assert store.get_digest(conn, d_demoted, "old-s") is None
+        assert store.get_digest(conn, d_demoted, "valid-a") is not None
+        assert store.get_digest(conn, d_keep_a, "only-a") is not None
+        assert store.get_digest_for_date(conn, d_empty) is None

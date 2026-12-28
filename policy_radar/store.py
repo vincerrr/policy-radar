@@ -212,6 +212,21 @@ def get_digest(conn: sqlite3.Connection, run_date: str, fingerprint: str) -> str
     return row[0] if row else None
 
 
+def get_latest_digest_entry(conn: sqlite3.Connection) -> tuple[str | None, dict | None]:
+    row = conn.execute(
+        "select run_date, output from daily_digests order by run_date desc, created_at desc limit 1"
+    ).fetchone()
+    if not row:
+        return None, None
+    try:
+        parsed = json.loads(row[1])
+    except (json.JSONDecodeError, TypeError):
+        return None, None
+    if isinstance(parsed, dict) and parsed.get("headline"):
+        return row[0], parsed
+    return None, None
+
+
 def get_latest_digest(conn: sqlite3.Connection) -> dict | None:
     row = conn.execute(
         "select output from daily_digests order by run_date desc, created_at desc limit 1"
