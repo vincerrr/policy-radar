@@ -165,7 +165,7 @@ def grade_with_llm_meta(items: list, cfg: dict | None,
             user_prompt = "请对以下条目逐条评分：\n" + "\n".join(lines)
             try:
                 content, _usage = call_llm(cfg, GRADE_SYSTEM, user_prompt,
-                                           timeout=90, max_tokens=2500)
+                                           timeout=90, max_tokens=4500)
                 parsed = parse_json(content)
                 for entry in parsed.get("items", []):
                     eid = entry.get("id")
@@ -184,7 +184,8 @@ def grade_with_llm_meta(items: list, cfg: dict | None,
                         "reason": str(entry.get("reason") or "").strip(),
                     }
                     scores[int(eid)] = (is_pol, imp, meta)
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                print(f"  分级批次失败：{type(exc).__name__}: {exc}"[:110])
                 batch_errors += 1
 
         if num_batches > 0 and batch_errors == num_batches:

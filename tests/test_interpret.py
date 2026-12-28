@@ -260,3 +260,51 @@ class TestMakeHeadline:
         assert seen["system"] == interpret.HEADLINE_SYSTEM
         assert "完整解读内容" in seen["user"]
         assert data["basis"] == "S"
+
+
+class TestCallLlm:
+    def test_sets_low_reasoning_effort_only_for_gemini(self, monkeypatch):
+        from policy_radar import interpret
+
+        calls = []
+
+        class FakeResp:
+            status_code = 200
+            text = ""
+
+            def json(self):
+                return {"choices": [{"finish_reason": "stop", "message": {"content": "OK"}}], "usage": {}}
+
+        def fake_post(url, headers=None, json=None, timeout=180):
+            calls.append((url, dict(json or {})))
+            return FakeResp()
+
+        monkeypatch.setattr(interpret.httpx, "post", fake_post)
+
+        interpret.call_llm(
+            {"key": "k", "model": "gemini-4-helium", "base": "https://generativelanguage.googleapis.com/v1beta/openai"},
+            "sys", "user",
+        )
+        interpret.call_llm(
+            {"key": "k", "model": "glm-4", "base": "https://open.bigmodel.cn/api/paas/v4"},
+            "sys", "user",
+        )
+        assert calls[0][1]["reasoning_effort"] == "low"
+        assert "reasoning_effort" not in calls[1][1]
+
+    def test_empty_content_raises_clear_runtime_error(self, monkeypatch):
+        from policy_radar import interpret
+
+        class FakeResp:
+            status_code = 200
+            text = ""
+
+            def json(self):
+                return {"choices": [{"finish_reason": "length", "message": {"role": "assistant"}}]}
+
+        monkeypatch.setattr(interpret.httpx, "post", lambda *a, **kw: FakeResp())
+        with pytest.raises(RuntimeError, match="空内容"):
+            interpret.call_llm(
+                {"key": "k", "model": "gemini-4-helium", "base": "https://generativelanguage.googleapis.com/v1beta/openai"},
+                "sys", "user", max_tokens=16,
+            )

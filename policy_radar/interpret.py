@@ -144,18 +144,27 @@ def call_llm(cfg: dict, system: str, user: str, timeout: int = 180,
         "temperature": 0.3,
         "max_tokens": max_tokens,
     }
-    r = httpx.post(url, headers={"Authorization": f"Bearer {cfg['key']}",
-                                 "Content-Type": "application/json"},
-                   json=payload, timeout=timeout)
+    if "generativelanguage.googleapis.com" in url:
+        payload["reasoning_effort"] = "low"
+    headers = {"Authorization": f"Bearer {cfg['key']}",
+               "Content-Type": "application/json"}
+    r = httpx.post(url, headers=headers, json=payload, timeout=timeout)
+    if r.status_code == 400 and "reasoning_effort" in r.text and "reasoning_effort" in payload:
+        payload.pop("reasoning_effort", None)
+        r = httpx.post(url, headers=headers, json=payload, timeout=timeout)
     if r.status_code == 400 and "temperature" in r.text:
         payload["temperature"] = 1
-        r = httpx.post(url, headers={"Authorization": f"Bearer {cfg['key']}",
-                                     "Content-Type": "application/json"},
-                       json=payload, timeout=timeout)
+        r = httpx.post(url, headers=headers, json=payload, timeout=timeout)
     if r.status_code != 200:
         raise RuntimeError(f"LLM HTTP {r.status_code}: {r.text[:300]}")
     data = r.json()
-    content = data["choices"][0]["message"]["content"]
+    choice = data["choices"][0]
+    msg = choice.get("message") or {}
+    content = msg.get("content")
+    if not content:
+        raise RuntimeError(
+            f"LLM 返回空内容（finish_reason={choice.get('finish_reason')}，max_tokens={max_tokens}）"
+        )
     return content, data.get("usage", {})
 
 
@@ -288,7 +297,7 @@ def make_headline(cfg: dict, items, briefs: dict | None = None,
         system = HEADLINE_SYSTEM
     if not blocks:
         return {"headline": "", "why": ""}, {}
-    content, usage = call_llm(cfg, system, "\n\n".join(blocks), max_tokens=500)
+    content, usage = call_llm(cfg, system, "\n\n".join(blocks), max_tokens=1500)
     data = parse_json(content)
     if isinstance(data, dict) and str(data.get("headline") or "").strip():
         data["basis"] = tier
@@ -403,7 +412,7 @@ def run(conn, item, brief: bool = False, cfg: dict | None = None,
     system, user = build_brief_prompt(item) if brief else build_prompt(item)
 
     if brief:
-        content, usage = call_llm(cfg, system, user, max_tokens=900)
+        content, usage = call_llm(cfg, system, user, max_tokens=2000)
         stats = verify_quotes(content, item["body"] or "")
         nums = verify_numbers(content, item["body"] or "")
         stats["num_total"], stats["num_found"] = nums["total"], nums["found"]

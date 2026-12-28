@@ -76,6 +76,6 @@ def analyze(
         SYSTEM_PROMPT,
         user_prompt,
         timeout=timeout,
-        max_tokens=600,
+        max_tokens=1500,
     )
     return text.strip(), str(llm_cfg.get("model") or "")
