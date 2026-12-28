@@ -228,3 +228,10 @@ class TestBuild:
             "grid-template-columns:repeat(3,minmax(0,1fr))",
         ):
             assert marker in html
+
+    def test_expand_full_text_uses_clean_toggle(self, tmp_db_path, tmp_path, monkeypatch):
+        monkeypatch.setattr(site, "OUT", tmp_path / "index.html")
+        html = site.build(days=30).read_text(encoding="utf-8")
+        for marker in ("body-collapsible", "body-preview", "body-full", "body-toggle", "收起全文"):
+            assert marker in html
+        assert '<details class="more">' not in html

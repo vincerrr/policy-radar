@@ -1579,6 +1579,22 @@ details.raw summary,details.more summary{
 details.raw summary::-webkit-details-marker,
 details.more summary::-webkit-details-marker{display:none}
 details.raw summary:hover,details.more summary:hover{color:var(--link-hover);text-decoration:underline}
+.body-collapsible [hidden]{display:none}
+.body-toggle{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  margin-top:8px;
+  padding:4px 0;
+  border:0;
+  background:transparent;
+  color:var(--link);
+  font-size:13px;
+  font-weight:600;
+  line-height:1.4;
+  cursor:pointer;
+}
+.body-toggle:hover{color:var(--link-hover);text-decoration:underline}
 details.raw > .body{
   margin-top:8px;
   padding:12px 14px;
@@ -1932,9 +1948,11 @@ mark{
     }
     if(!b) return '';
     if(b.length <= 320) return '<div class="body">'+paras(b, q)+'</div>';
-    return '<div class="body">'+paras(b.slice(0,320), q)+'</div>'+
-           '<details class="more"><summary>展开全文（共 '+b.length+' 字）</summary>'+
-           '<div class="body">'+paras(b.slice(320), q)+'</div></details>';
+    return '<div class="body-collapsible">'+
+           '<div class="body body-preview">'+paras(b.slice(0,320)+'…', q)+'</div>'+
+           '<div class="body body-full" hidden>'+paras(b, q)+'</div>'+
+           '<button type="button" class="body-toggle" aria-expanded="false" data-len="'+b.length+'">展开全文（共 '+b.length+' 字）</button>'+
+           '</div>';
   }
   function wd(d){
     var x = new Date(d+'T00:00:00');
@@ -3034,6 +3052,22 @@ mark{
   });
 
   document.getElementById('app').addEventListener('click', function(e){
+    var toggle = e.target.closest('.body-toggle');
+    if(toggle){
+      var box = toggle.closest('.body-collapsible');
+      if(box){
+        var preview = box.querySelector('.body-preview');
+        var full = box.querySelector('.body-full');
+        var expanded = toggle.getAttribute('aria-expanded') === 'true';
+        var next = !expanded;
+        if(preview) preview.hidden = next;
+        if(full) full.hidden = !next;
+        toggle.setAttribute('aria-expanded', next ? 'true' : 'false');
+        var len = toggle.getAttribute('data-len') || '';
+        toggle.textContent = next ? '收起全文' : ('展开全文（共 ' + len + ' 字）');
+      }
+      return;
+    }
     var pill = e.target.closest('.stock-pill[data-code]');
     if(pill && state.view === 'stocks'){
       var code = pill.getAttribute('data-code');
